@@ -92,7 +92,8 @@ type Manager struct {
 	// 处理时可用 ConnFrom(ctx) 拿到是哪台服务器
 	LocalOps     map[string]bool
 	LocalHandler http.Handler
-	// LocalEvents：订阅本机内核的事件，其中 fetch.changed 会混进转发的事件流（界面连着远程时也能看到本机的取回进度）
+	// LocalEvents：订阅本机内核的事件，其中 fetch.changed 与 update.changed（改名为 appupdate.changed）会混进转发的事件流
+	// （界面连着远程时也能看到本机的取回进度与 App 自己的升级）
 	LocalEvents func() (<-chan model.Event, func())
 
 	mu    sync.Mutex
@@ -611,7 +612,12 @@ func (c *Conn) serveEvents(w http.ResponseWriter, r *http.Request) {
 				if !ok {
 					return
 				}
-				if ev.Type != model.EvFetch {
+				switch ev.Type {
+				case model.EvFetch:
+				case model.EvUpdate:
+					// 本机 App 的升级状态：改名，免得和服务器自己的 update.changed 混在一起
+					ev.Type = model.EvAppUpdate
+				default:
 					continue
 				}
 				if b, err := json.Marshal(ev); err == nil {

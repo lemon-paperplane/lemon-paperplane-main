@@ -1,0 +1,23 @@
+{
+  "mobile.update.title": "App 更新",
+  "mobile.update.app": "LemonPaperplane 手机版",
+  "mobile.update.info": "启动后和每 6 小时检查一次 GitHub 上的最新构建，连不上时改走公共加速镜像；新版本要通过签名校验、安装包要对上校验值才会安装。安装那一步由系统确认，第一次要允许「安装未知应用」。",
+  "mobile.update.current": "当前版本",
+  "mobile.update.status": "状态",
+  "mobile.update.version": "版本 {0}",
+  "mobile.update.available": "新版本 {0} 可以安装",
+  "mobile.update.install": "下载并安装",
+  "mobile.update.installNow": "安装",
+  "mobile.update.failed": "更新失败：{0}",
+  "mobile.update.devBuild": "调试版和正式版签名不同，不能自动更新",
+  "mobile.update.noApk": "新版本 {0} 没有安装包",
+  "mobile.update.badSignature": "{0} 上的更新清单签名不对，已忽略",
+  "mobile.update.checksum": "安装包校验不通过",
+  "mobile.update.permission.title": "允许安装更新",
+  "mobile.update.permission.message": "安卓要求先允许 LemonPaperplane「安装未知应用」，允许后回到这里会自动继续安装。",
+  "mobile.update.permission.open": "去允许",
+  "mobile.update.server": "当前服务器",
+  "mobile.update.serverVersion": "服务器版本",
+  "mobile.update.serverNotUpdatable": "这台服务器不能自动升级",
+  "mobile.update.serverError": "服务器检查更新出错"
+}

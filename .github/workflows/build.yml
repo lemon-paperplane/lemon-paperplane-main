@@ -2,14 +2,19 @@
 #   macOS：通用 DMG（Apple 芯片与 Intel，macOS 13+）
 #   Windows：x64 / arm64 的安装包与免安装 zip
 #   Linux 无头版：10 个架构的单个可执行文件
+#   update.json + update.json.sig：自动升级清单（各平台安装包的大小与 SHA-256，用 UPDATE_SIGNING_KEY 签名）
+# 版本号 = 0.1.<main 的提交数>，每次提交自动加一（标签 v0.2.0 时用标签）。
 # 构建用的就是仓库根目录的一键构建脚本（build.sh / build.cmd），本地构建与云端结果一致。
 #
-# Mac 签名公证（可选，仓库 Settings → Secrets and variables → Actions 里添加后自动启用）：
-#   MACOS_CERT_P12         Developer ID Application 证书（.p12 的 base64）
+# Mac 签名（仓库 Settings → Secrets and variables → Actions）：
+#   MACOS_CERT_P12         签名证书（.p12 的 base64）。现在是自签名 20 年证书，本机备份在 ~/Documents/LemonPaperplane-Mac签名证书，
+#                          签名要求锁定它，更新后钥匙串与隐私权限不丢；换成 Developer ID 证书时同时配下面的公证密钥
 #   MACOS_CERT_PASSWORD    .p12 的密码
-#   MACOS_SIGN_IDENTITY    签名身份，如 "Developer ID Application: 公司名 (TEAMID)"
-#   NOTARY_KEY_P8          App Store Connect API 密钥（.p8 的 base64）
+#   MACOS_SIGN_IDENTITY    证书 SHA-1
+#   NOTARY_KEY_P8          （可选）App Store Connect API 密钥（.p8 的 base64），只对 Developer ID 证书有用
 #   NOTARY_KEY_ID / NOTARY_ISSUER_ID
+# 自动升级清单签名：
+#   UPDATE_SIGNING_KEY     Ed25519 私钥（PEM），公钥编在内核里（internal/update）
 name: 构建
 
 on:
@@ -40,10 +45,18 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - id: v
         run: |
-          # 标签 v0.2.0 → 0.2.0；main 分支留空（脚本取 Xcode 工程里的版本号）
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"; else echo "version=" >> "$GITHUB_OUTPUT"; fi
+          # 标签 v0.2.0 → 0.2.0；main 分支 = Xcode 工程 MARKETING_VERSION 的主.次 + 提交数（和本机 build.sh 算法一致）
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            base=$(sed -n 's/^[[:space:]]*MARKETING_VERSION = "\{0,1\}\([^";]*\)"\{0,1\};.*/\1/p' lemon-paperplane-main-macos/LemonPaperplane.xcodeproj/project.pbxproj | head -1 | cut -d. -f1-2)
+            echo "version=${base:-0.1}.$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
+          fi
 
   macos:
     name: macOS
@@ -80,6 +93,7 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$kp" "$kc" >/dev/null
           security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
           rm -f "$RUNNER_TEMP/cert.p12"
+          echo "SIGN_KEYCHAIN=$kc" >> "$GITHUB_ENV"
           if [ -n "$NOTARY_KEY_P8" ]; then
             echo "$NOTARY_KEY_P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
             xcrun notarytool store-credentials paperplane-notary --key "$RUNNER_TEMP/notary.p8" \
@@ -95,7 +109,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: dist/macos/*.dmg
+          path: |
+            dist/macos/*.dmg
+            dist/macos/*.zip
           if-no-files-found: error
 
   linux-headless:
@@ -197,6 +213,46 @@ jobs:
             echo "首次打开：macOS 版没有用开发者证书签名，被拦时到「系统设置 → 隐私与安全性」点「仍要打开」；Windows 版没有代码签名，SmartScreen 提示时点「更多信息 → 仍要运行」。所有文件的 SHA-256 在 \`SHA256SUMS\` 里。"
           } > notes.md
           cat notes.md
+      - name: 升级清单（update.json）
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          ver="$VERSION"
+          if [ -z "$ver" ]; then dmg=$(cd out && ls *.dmg | head -1); ver="${dmg#LemonPaperplane-}"; ver="${ver%-macos.dmg}"; fi
+          msg=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq '.commit.message' | head -1)
+          python3 - "$ver" "$GITHUB_SHA" "$msg" <<'PY'
+          import hashlib, json, os, sys, datetime
+          ver, sha, msg = sys.argv[1:4]
+          def item(name):
+              p = os.path.join("out", name)
+              h = hashlib.sha256(open(p, "rb").read()).hexdigest()
+              return {"name": name, "size": os.path.getsize(p), "sha256": h}
+          assets = {}
+          for name in sorted(os.listdir("out")):
+              if name == f"LemonPaperplane-{ver}-macos.zip":
+                  assets["darwin-universal"] = item(name)
+              for a in ("x64", "arm64"):
+                  if name == f"LemonPaperplane-{ver}-windows-{a}-setup.exe":
+                      assets[f"windows-{a}-setup"] = item(name)
+                  if name == f"LemonPaperplane-{ver}-windows-{a}.zip":
+                      assets[f"windows-{a}-zip"] = item(name)
+              pre = f"paperplane-{ver}-linux-"
+              if name.startswith(pre):
+                  assets["linux-" + name[len(pre):]] = item(name)
+          m = {"product": "lemon-paperplane-main", "version": ver, "commit": sha,
+               "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+               "notes": msg, "assets": assets}
+          open("out/update.json", "w").write(json.dumps(m, ensure_ascii=False, indent=2) + "\n")
+          print(json.dumps(m, ensure_ascii=False, indent=2))
+          PY
+          if [ -n "$UPDATE_SIGNING_KEY" ]; then
+            printf '%s\n' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/update-key.pem"
+            openssl pkeyutl -sign -inkey "$RUNNER_TEMP/update-key.pem" -rawin -in out/update.json | base64 -w0 > out/update.json.sig
+            rm -f "$RUNNER_TEMP/update-key.pem"
+          else
+            echo "没有配置 UPDATE_SIGNING_KEY：不生成签名，客户端不会接受这个清单"
+          fi
       - name: 正式版本（标签）
         if: startsWith(github.ref, 'refs/tags/v')
         run: |

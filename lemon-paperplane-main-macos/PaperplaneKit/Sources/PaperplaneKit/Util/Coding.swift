@@ -139,6 +139,21 @@ public struct DefBool: Codable, Hashable {
     }
 }
 
+/// 缺失 / null 时为 true 的布尔（默认开的设置，如 autoUpdate；老内核没有这个字段）
+@propertyWrapper
+public struct DefTrue: Codable, Hashable {
+    public var wrappedValue: Bool
+    public init(wrappedValue: Bool = true) { self.wrappedValue = wrappedValue }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        wrappedValue = c.decodeNil() ? true : try c.decode(Bool.self)
+    }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(wrappedValue)
+    }
+}
+
 @propertyWrapper
 public struct DefInt: Codable, Hashable {
     public var wrappedValue: Int
@@ -182,6 +197,9 @@ public extension KeyedDecodingContainer {
     }
     func decode(_ type: DefBool.Type, forKey key: Key) throws -> DefBool {
         try decodeIfPresent(type, forKey: key) ?? DefBool()
+    }
+    func decode(_ type: DefTrue.Type, forKey key: Key) throws -> DefTrue {
+        try decodeIfPresent(type, forKey: key) ?? DefTrue()
     }
     func decode(_ type: DefInt.Type, forKey key: Key) throws -> DefInt {
         try decodeIfPresent(type, forKey: key) ?? DefInt()

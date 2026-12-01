@@ -540,6 +540,10 @@ public struct AppSettings: Codable, Hashable {
     @DefArray public var disabledPlugins: [String]
     /// settings.editor（缺失时用 EditorSettings() 的默认值）
     public var editor: EditorSettings?
+    /// 自动检查并在后台下载新版本（默认开）
+    @DefTrue public var autoUpdate: Bool
+    /// GitHub 直连不通时用的加速镜像（前缀），空 = 内核内置列表
+    @DefArray public var updateMirrors: [String]
     public init() {}
 }
 
@@ -564,6 +568,10 @@ public enum EventType {
     public static let terminals = "terminals.changed"
     /// 本机内核执行的取回（data = FetchJob）；经网关连远程时也混在事件流里
     public static let fetch = "fetch.changed"
+    /// 这个内核自己的升级状态（data = UpdateStatus）：连本机时是 App 的，连远程时是那台服务器的
+    public static let update = "update.changed"
+    /// 经网关连远程时，网关把本机内核的 update.changed 改成这个名字混进来：这台电脑上 App 的升级状态
+    public static let appUpdate = "appupdate.changed"
 }
 
 /// 一条事件，data 先保留为 JSONValue，由使用方按 type 解码。

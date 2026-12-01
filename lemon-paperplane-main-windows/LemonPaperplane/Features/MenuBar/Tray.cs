@@ -197,6 +197,7 @@ public sealed class TrayContent : PPView
         Observe(_model, nameof(AppModel.Connection), nameof(AppModel.Server));
         Observe(_model.Runs, nameof(RunStore.Runs));
         Observe(_model.Data, nameof(DataStore.Projects), nameof(DataStore.Workspaces));
+        Observe(UpdateStore.Shared, nameof(UpdateStore.App), nameof(UpdateStore.Applying));
     }
 
     protected override UIElement Build()
@@ -214,6 +215,20 @@ public sealed class TrayContent : PPView
                 Text(_model.ServerName, Typo.Body, ColorToken.TextSecondary)).Shrink().Id("tray.server"),
             Spacer(), ConnectionBadge()).Pad(M.Lg, 0).H(40));
         col.Children.Add(new PPDivider(subtle: true));
+        // 新版本已下载好：菜单顶部「更新并重启」+ 版本号（docs/update.md 第 6 节）
+        if (UpdateStore.Shared.App is { IsReady: true } upd)
+        {
+            var restart = new PPRow(HStack(M.Md,
+                UpdateStore.Shared.Applying ? new PPSpinner(M.Icon) : new PPIcon("download", M.Icon, ColorToken.Accent),
+                Text(UpdateStore.Shared.Applying ? L.T("update.state.applying") : L.T("update.restartNow"), Typo.BodyStrong, ColorToken.Accent),
+                Spacer(), Text(upd.LatestVersion, Typo.MonoSmall, ColorToken.TextTertiary).Shrink(false)), action: () =>
+            {
+                Tray.Shared.HideFlyout();
+                UpdateStore.Shared.ApplyApp();
+            }).Id("tray.update");
+            col.Children.Add(VStack(0, restart).Pad(M.Xs));
+            col.Children.Add(new PPDivider(subtle: true));
+        }
         if (active.Count == 0)
         {
             col.Children.Add(HStack(M.Sm, new PPIcon("activity", M.Icon, ColorToken.IconSecondary),
@@ -239,6 +254,11 @@ public sealed class TrayContent : PPView
             Tray.Shared.HideFlyout();
             MainWindow.Current?.ShowMainWindow();
         }).Id("tray.open"));
+        actions.Children.Add(TrayAction(L.T("update.menu.check"), "refresh-cw", () =>
+        {
+            Tray.Shared.HideFlyout();
+            UpdateSection.OpenAndCheck();
+        }).Id("tray.checkUpdate"));
         actions.Children.Add(new PPDivider(subtle: true).Margins(0, M.Xs, 0, M.Xs));
         // 退出 = 界面和本机内核一起退出：只停本机的服务，远程服务器的服务不受影响
         actions.Children.Add(TrayAction(L.T(_model.IsRemote ? "menu.quitAll.local" : "menu.quitAll"), "power", () =>

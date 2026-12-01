@@ -26,6 +26,7 @@ struct SettingsPage: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: M.xxl) {
                         general
+                        UpdateSettingsSection()
                         ServersSettingsSection().id(SettingsAnchor.servers)
                         HostSettingsSection()
                         mirrorSection

@@ -525,6 +525,8 @@ type Settings struct {
 	PluginSettings          map[string]map[string]any `json:"pluginSettings,omitempty"`
 	DisabledPlugins         []string                  `json:"disabledPlugins,omitempty"`
 	Editor                  EditorSettings            `json:"editor"`
+	AutoUpdate              bool                      `json:"autoUpdate"`              // 自动检查并在后台下载新版本
+	UpdateMirrors           []string                  `json:"updateMirrors,omitempty"` // GitHub 直连不通时用的加速镜像（前缀），空 = 内置列表
 }
 
 // EditorSettings 是文件编辑器设置（docs/editor.md）。
@@ -549,6 +551,7 @@ func DefaultSettings() Settings {
 		Theme:                   "system",
 		MirrorRegion:            "auto",
 		AutoInstallToolchains:   true,
+		AutoUpdate:              true,
 		AutoInstallDependencies: true,
 		AutoSyncOnImport:        true,
 		PluginIdleSeconds:       60,
@@ -584,6 +587,8 @@ const (
 	EvVCS        = "vcs.changed"        // data: {projectId, root}
 	EvStats      = "stats"              // data: []RunBrief（每 2 秒，只含运行中的）
 	EvTerminals  = "terminals.changed"  // data: []Terminal（全部终端）
+	EvUpdate     = "update.changed"     // data: update.Status（这个内核自己的升级状态）
+	EvAppUpdate  = "appupdate.changed"  // 经网关连远程时，网关把本机内核的 update.changed 改成这个名字混进事件流
 	EvFetch      = "fetch.changed"      // data: FetchJob（本机内核执行的取回；经网关连远程时也会混进事件流）
 )
 

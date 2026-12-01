@@ -40,6 +40,7 @@ struct ServerSwitcherPopover: View {
     @ObservedObject private var servers = AppModel.shared.servers
     @ObservedObject private var model = AppModel.shared
     @ObservedObject private var runs = AppModel.shared.runs
+    @ObservedObject private var updates = AppModel.shared.updates
     /// 连着远程时，本机的运行中数量单独问一次本机内核
     @State private var localRuns: Int?
     @Environment(\.theme) private var theme
@@ -49,6 +50,23 @@ struct ServerSwitcherPopover: View {
             VStack(spacing: 0) {
                 localRow
                 ForEach(servers.servers) { s in row(for: s) }
+                // 当前远程服务器有新版本：一键升级
+                if servers.isRemote, let v = updates.server?.newVersion, updates.serverCanUpgrade {
+                    PPRow(height: nil, action: {
+                        close()
+                        UpdateActions.upgradeServer()
+                    }) {
+                        HStack(spacing: M.md) {
+                            PPIcon("download", size: M.icon, color: theme.accent)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(tr("server.update.upgrade")).foregroundColor(theme.accent)
+                                Text(tr("server.update.available", v)).font(.pp(.small)).foregroundColor(theme.textSecondary).lineLimit(1)
+                            }
+                            Spacer()
+                        }
+                        .padding(.vertical, M.sm)
+                    }
+                }
             }
             .padding(M.xs)
             PPDivider(subtle: true)

@@ -105,7 +105,8 @@ public sealed class SavedServersSection : PPView
     public SavedServersSection()
     {
         Observe(ServerStore.Shared, nameof(ServerStore.Servers));
-        Observe(_model, nameof(AppModel.Server), nameof(AppModel.Connection));
+        Observe(_model, nameof(AppModel.Server), nameof(AppModel.Connection), nameof(AppModel.SystemInfo));
+        Observe(UpdateStore.Shared, nameof(UpdateStore.Server), nameof(UpdateStore.Upgrading));
     }
 
     protected override UIElement Build()
@@ -124,12 +125,25 @@ public sealed class SavedServersSection : PPView
         var name = HStack(M.Sm, Text(s.Name, Typo.BodyStrong),
             current && _model.Connection.IsConnected ? new PPBadge(L.T("server.status.connected"), tone: "success") : null);
         var detail = HStack(M.Md, TextMiddle(s.Address, Typo.MonoSmall, ColorToken.TextSecondary).Shrink(),
-            s.Fingerprint.Length > 0 ? Text(ServerSettings.ShortFingerprint(s.Fingerprint), Typo.MonoSmall, ColorToken.TextTertiary).Shrink(false).Tip(L.T("host.fingerprint")) : null);
+            s.Fingerprint.Length > 0 ? Text(ServerSettings.ShortFingerprint(s.Fingerprint), Typo.MonoSmall, ColorToken.TextTertiary).Shrink(false).Tip(L.T("host.fingerprint")) : null,
+            current && _model.Connection.IsConnected && _model.SystemInfo?.Version is { Length: > 0 } ver
+                ? Text(L.T("server.update.version", ver), Typo.Small, ColorToken.TextTertiary).Shrink(false) : null);
         var row = HStack(M.Md, new PPIcon(ServerDisplay.Icon(s.Os), M.Icon, ColorToken.IconPrimary),
-            VStack(2, name, detail).Flex(), ServerSettings.More(() => ServerSettings.Menu(s), "settings.server.more." + s.Id));
+            VStack(2, name, detail).Flex(), current ? UpgradeAccessory(s) : null, ServerSettings.More(() => ServerSettings.Menu(s), "settings.server.more." + s.Id));
         row.Margin = new Thickness(M.Md, M.Sm, M.Md, M.Sm);
         row.Bg(ColorToken.Clear).PPContextMenu(() => ServerSettings.Menu(s));
         return row.Id("settings.server." + s.Id);
+    }
+
+    /// <summary>当前服务器有新版本：「服务器有新版本 x」+「升级服务器」；升级中显示进度（docs/update.md 第 6 节）。</summary>
+    private static UIElement? UpgradeAccessory(ServerRecord s)
+    {
+        var u = UpdateStore.Shared;
+        if (u.Upgrading?.ServerId == s.Id)
+            return HStack(M.Sm, new PPSpinner(M.IconSmall), Text(L.T("server.update.inProgress", s.Name), Typo.Small, ColorToken.TextSecondary).Shrink()).Shrink();
+        if (!u.ServerCanUpgrade || u.Server is not { } st) return null;
+        return HStack(M.Sm, new PPBadge(L.T("server.update.available", st.LatestVersion), tone: "info"),
+            new PPButton(L.T("server.update.upgrade"), u.UpgradeServer, icon: "download", size: PPButtonSize.Small).Id("settings.server.upgrade")).Shrink(false);
     }
 }
 

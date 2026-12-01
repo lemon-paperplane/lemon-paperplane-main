@@ -14,7 +14,7 @@ struct LemonPaperplaneApp: App {
                 .accessibilityLabel(tr("app.name"))
         }
         .menuBarExtraStyle(.window)
-        .commands { AppCommands(l10n: l10n, servers: AppModel.shared.servers) }
+        .commands { AppCommands(l10n: l10n, servers: AppModel.shared.servers, updates: AppModel.shared.updates) }
     }
 }
 
@@ -22,8 +22,15 @@ struct LemonPaperplaneApp: App {
 struct AppCommands: Commands {
     @ObservedObject var l10n: L10n
     @ObservedObject var servers: ServerStore
+    @ObservedObject var updates: UpdateStore
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button(tr("update.menu.check")) { UpdateActions.checkApp(announce: true) }
+            if let app = updates.app, app.isReady, let v = app.newVersion, !updates.applying {
+                Button(tr("update.restartNow") + "（\(v)）") { UpdateActions.applyApp() }
+            }
+        }
         CommandGroup(replacing: .appSettings) {
             Button(tr("menu.settings")) { MainCommands.openSettings() }
                 .keyboardShortcut(",", modifiers: .command)

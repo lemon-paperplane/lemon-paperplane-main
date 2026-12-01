@@ -8,6 +8,7 @@ struct MenuBarContent: View {
     @ObservedObject private var runs = AppModel.shared.runs
     @ObservedObject private var data = AppModel.shared.data
     @ObservedObject private var servers = AppModel.shared.servers
+    @ObservedObject private var updates = AppModel.shared.updates
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -29,6 +30,17 @@ struct MenuBarContent: View {
             .padding(.horizontal, M.lg)
             .frame(height: 40)
             PPDivider(subtle: true)
+            // App 的新版本下好了：菜单顶部「更新并重启（x）」
+            if let app = updates.app, app.isReady, let v = app.newVersion, !updates.applying {
+                VStack(spacing: 0) {
+                    MenuBarAction(title: tr("update.restartNow") + "（\(v)）", icon: "download", accent: true) {
+                        MenuBarWindow.dismiss()
+                        UpdateActions.applyApp()
+                    }
+                }
+                .padding(M.xs)
+                PPDivider(subtle: true)
+            }
             if active.isEmpty {
                 HStack(spacing: M.sm) {
                     PPIcon("activity", size: M.icon, color: theme.iconSecondary)
@@ -56,6 +68,10 @@ struct MenuBarContent: View {
                 MenuBarAction(title: tr("menubar.openWindow"), icon: "app-window") {
                     MenuBarWindow.dismiss()
                     AppDelegate.shared?.showMainWindow()
+                }
+                MenuBarAction(title: tr("update.menu.check"), icon: "rotate-cw") {
+                    MenuBarWindow.dismiss()
+                    UpdateActions.checkApp(announce: true)
                 }
                 PPDivider(subtle: true).padding(.vertical, M.xs)
                 // 退出 = 界面和本机内核一起退出：只停本机的服务，连着远程服务器时文案写明「本机」
@@ -119,14 +135,15 @@ private struct MenuBarAction: View {
     let title: String
     let icon: String
     var destructive = false
+    var accent = false
     let action: () -> Void
     @Environment(\.theme) private var theme
 
     var body: some View {
         PPRow(action: action) {
             HStack(spacing: M.md) {
-                PPIcon(icon, size: M.icon, color: destructive ? theme.danger : theme.iconPrimary)
-                Text(title).foregroundColor(destructive ? theme.danger : theme.textPrimary)
+                PPIcon(icon, size: M.icon, color: destructive ? theme.danger : (accent ? theme.accent : theme.iconPrimary))
+                Text(title).foregroundColor(destructive ? theme.danger : (accent ? theme.accent : theme.textPrimary))
                 Spacer()
             }
         }

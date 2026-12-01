@@ -40,6 +40,20 @@ final class LiveDaemonTests: XCTestCase {
         XCTAssertFalse(try SVGParser.parse(svg).shapes.isEmpty)
     }
 
+    /// 自动升级：update.* 与 appupdate.* 在本机接口上都是这个内核自己的；隔离数据目录下不能自动升级（给出原因）
+    func testUpdateStatus() async throws {
+        let m = try manager()
+        guard let (api, info) = await m.probe() else { return XCTFail("daemon 不可达") }
+        let s = try await api.updateStatus()
+        XCTAssertEqual(s.current, info.version)
+        XCTAssertFalse(s.state.isEmpty)
+        let a = try await api.appUpdateStatus()
+        XCTAssertEqual(a.current, info.version)
+        if !s.supported { XCTAssertFalse(s.reason.isEmpty) }
+        let st = try await api.settings()
+        XCTAssertEqual(s.auto, st.autoUpdate)
+    }
+
     func testEventStreamHello() async throws {
         let m = try manager()
         guard let (api, _) = await m.probe() else { return XCTFail("daemon 不可达") }

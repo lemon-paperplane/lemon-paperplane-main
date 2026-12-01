@@ -14,6 +14,8 @@
 | Windows 10/11（x64、ARM64） | `LemonPaperplane-<版本>-windows-<架构>-setup.exe` 安装包，或 `.zip` 免安装版 |
 | Linux 服务器（无界面，10 个架构） | `paperplane-<版本>-linux-<架构>`，见[部署说明](lemon-paperplane-main-linux-headless/README.md) |
 
+装好以后会自动升级：每次提交到 main 版本号自动加一（`0.1.<提交数>`），程序在后台下载新版本并校验签名，下好后提示「更新并重启」；Linux 服务器可以从客户端一键升级。见 [docs/update.md](docs/update.md)。
+
 手机版（Android，iOS 与 HarmonyOS 计划中）在 [lemon-paperplane-mobile](https://github.com/lemon-paperplane/lemon-paperplane-mobile)。
 
 ## 仓库结构

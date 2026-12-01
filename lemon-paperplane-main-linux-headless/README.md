@@ -133,6 +133,8 @@ paperplane shutdown                                           停掉正在运行
 
 ## 升级与卸载
 
-升级：替换 `/usr/local/bin/paperplane` 后 `sudo systemctl restart paperplane`（工程配置、密钥都在数据目录里，不受影响）。
+升级：服务默认每 6 小时检查一次新版本并在后台下载（GitHub 连不上时自动走加速镜像，清单验签），有新版本时客户端的服务器切换器里会出现「升级服务器」，点一下就升级并重启。也可以在服务器上运行 `paperplane update`（`--check` 只检查和下载）：会停掉运行中的工程、替换这个可执行文件、原地重启（PID 不变，systemd 不受影响）。可执行文件所在目录要对运行服务的账号可写，否则用有权限的账号运行 `paperplane update`；不想自动检查就在 `settings.json` 里写 `"autoUpdate": false`。
+
+手动升级：替换 `/usr/local/bin/paperplane` 后 `sudo systemctl restart paperplane`（工程配置、密钥都在数据目录里，不受影响）。详见 [docs/update.md](../docs/update.md)。
 
 卸载：`sudo systemctl disable --now paperplane`，删掉 `/etc/systemd/system/paperplane.service`、`/usr/local/bin/paperplane`，需要的话再删数据目录。

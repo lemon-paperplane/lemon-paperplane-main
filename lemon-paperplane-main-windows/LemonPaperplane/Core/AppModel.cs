@@ -132,6 +132,8 @@ public sealed class AppModel : PPObservable
     /// </summary>
     public async void Connect()
     {
+        // 正在应用 App 的新版本：内核由升级程序结束并重新打开，不要再去拉起它
+        if (UpdateStore.Shared.Applying) return;
         var gen = ++_connectGen;
         _events?.Stop();
         _events = null;
@@ -264,6 +266,7 @@ public sealed class AppModel : PPObservable
         // 工作区、插件视图属于上一台：回到运行中（设置、工具链、插件页留在原处，同 Mac）
         if (Nav.Page.Kind is NavPage.KindWorkspace or NavPage.KindPluginView) Nav.Page = NavPage.Running;
         _trackedTasks.Clear();
+        UpdateStore.Shared.ResetServer();
         ResourceStore.Shared.Prune(new HashSet<string>());
         IconStore.Shared.ClearPluginIcons();
         IconStore.Shared.PluginVersions.Clear();
@@ -374,7 +377,7 @@ public sealed class AppModel : PPObservable
         try
         {
             await Task.Delay(2000);
-            if (Connection.IsConnected || gen != _connectGen || IsRemote) return;
+            if (Connection.IsConnected || gen != _connectGen || IsRemote || UpdateStore.Shared.Applying) return;
             (ApiClient Client, SystemInfo Info) r;
             try { r = await _daemon.ConnectAsync(L10n.Shared.SystemLocale); }
             catch { return; }
@@ -401,6 +404,13 @@ public sealed class AppModel : PPObservable
     private async void HandleRemoteDisconnect(string? reason)
     {
         var gen = _connectGen;
+        // 服务器正在升级：连不上是预期的，由 WatchServerUpgrade 等它回来（不显示「连不上」）；App 自己在升级时什么都不做
+        if (UpdateStore.Shared.Applying) return;
+        if (UpdateStore.Shared.Upgrading != null)
+        {
+            if (Connection.IsConnected) Connection = ConnectionState.Reconnecting;
+            return;
+        }
         switch (reason)
         {
             case "HTTP 403":
@@ -436,6 +446,7 @@ public sealed class AppModel : PPObservable
     /// <summary>经网关的错误：证书变了、密钥失效、被限流时停止重连（避免反复认证失败被服务器封 IP）。</summary>
     private void ShowRemoteError(ApiException e)
     {
+        if (UpdateStore.Shared.Upgrading != null || UpdateStore.Shared.Applying) return;
         if (e.Code is RemoteErrorCode.FingerprintMismatch or RemoteErrorCode.RemoteUnauthorized or RemoteErrorCode.Unauthorized or RemoteErrorCode.RateLimited)
             _events?.Stop();
         Connection = ConnectionState.RemoteFailed(ServerDisplay.ErrorMessage(e), e.Code);
@@ -451,6 +462,7 @@ public sealed class AppModel : PPObservable
         {
             await Task.Delay(2000);
             if (Connection.IsConnected || gen != _connectGen || _server is not { } s || _api is not { } api) return;
+            if (UpdateStore.Shared.Applying || UpdateStore.Shared.Upgrading != null) return;
             try
             {
                 await api.SystemInfoAsync(TimeSpan.FromSeconds(5));
@@ -503,6 +515,8 @@ public sealed class AppModel : PPObservable
         var terms = Try(api.TerminalListAsync());
         // 取回到这台电脑的记录（进行中的与历史；历史不再提示）
         var fetches = FetchStore.Shared.Load(api);
+        // App 自己与当前远程服务器的升级状态
+        var updates = UpdateStore.Shared.Load(api, IsRemote, _localApi);
 
         if (await ps is { } p) Data.SetProjects(p);
         if (await ws is { } w) Data.ApplyWorkspaces(w);
@@ -516,6 +530,7 @@ public sealed class AppModel : PPObservable
         if (await prompts is { } pr) foreach (var x in pr) PromptPresenter.Present(x);
         if (await terms is { } tm) Terminals.List = tm;
         await fetches;
+        await updates;
         Data.Loaded = true;
         FixNavigation();
     }
@@ -678,6 +693,10 @@ public sealed class AppModel : PPObservable
                 case EventType.Fetch:
                     FetchStore.Shared.Apply(e.Decode<FetchJob>());
                     break;
+                case EventType.Update:
+                case EventType.AppUpdate:
+                    UpdateStore.Shared.OnEvent(e.Type, e.Decode<UpdateStatus>(), IsRemote);
+                    break;
             }
         }
         catch (Exception ex)
@@ -745,6 +764,65 @@ public sealed class AppModel : PPObservable
     }
 
     public void Perform(Func<ApiClient, Task> op) => Perform(null, op);
+
+    // ---------------------------------------------------------------------------
+    // 升级（docs/update.md 第 6 节）
+
+    /// <summary>
+    /// App 开始应用新版本：内核会退出，升级程序静默安装后重新打开界面。这里只退出界面（不停内核、不再重连 / 拉起它），
+    /// 单实例锁随进程退出释放，新打开的界面不会被挡掉。
+    /// </summary>
+    public void ExitForUpdate()
+    {
+        _connectGen++;
+        _events?.Stop();
+        _events = null;
+        Tray.Shared.Dispose();
+        if (MainWindow.Current is { } w) w.HideOnClose = null;
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>
+    /// 远程服务器一键升级后：每 3 秒试一次 gateway.open，连上且版本变了就重新连接并提示「已升级」。
+    /// 服务器还在下载 / 准备（连得上、版本没变）时继续等（最多 15 分钟）；连不上累计 3 分钟算超时。切到别的服务器就不等了。
+    /// </summary>
+    public async void WatchServerUpgrade(ServerRecord s, string fromVersion)
+    {
+        var started = DateTime.Now;
+        DateTime? offlineSince = null;
+        while (true)
+        {
+            await Task.Delay(3000);
+            if (_server?.Id != s.Id || UpdateStore.Shared.Upgrading?.ServerId != s.Id)
+            {
+                UpdateStore.Shared.ResetServer();
+                return;
+            }
+            string? version = null;
+            if (_localApi is { } local && ServerStore.Shared.Secret(s.Id) is { Length: > 0 } token)
+            {
+                try { version = (await local.GatewayOpenAsync(s.Url, s.Fingerprint, s.Trusted, token)).Info.Version; }
+                catch { }
+            }
+            if (_server?.Id != s.Id) continue;
+            if (version != null && version != fromVersion)
+            {
+                UpdateStore.Shared.UpgradeFinished(true, version);
+                if (!Connection.IsConnected) Connect();
+                else _ = RefreshAll();
+                return;
+            }
+            if (version == null) offlineSince ??= DateTime.Now;
+            else offlineSince = null;
+            var now = DateTime.Now;
+            if ((offlineSince is { } off && now - off > TimeSpan.FromMinutes(3)) || now - started > TimeSpan.FromMinutes(15))
+            {
+                UpdateStore.Shared.UpgradeFinished(false, null);
+                Connect();
+                return;
+            }
+        }
+    }
 
     // ---------------------------------------------------------------------------
     // 退出

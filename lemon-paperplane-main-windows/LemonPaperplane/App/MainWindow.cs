@@ -38,6 +38,8 @@ public sealed class MainWindow : Window
 
     public DialogHost DialogLayer { get; }
     public ToastHost ToastLayer { get; }
+    /// <summary>右下角提示下面的升级卡片（编辑窗口的网页要给它留出空域，同提示）。</summary>
+    public UpdateCard UpdateCardLayer { get; }
 
     /// <summary>关闭按钮的行为：返回 true 表示只隐藏（收到托盘，服务继续运行）；没设置时关闭即退出界面。由托盘接上。</summary>
     public Func<bool>? HideOnClose { get; set; }
@@ -125,9 +127,18 @@ public sealed class MainWindow : Window
         var captionLayer = new Grid { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
         captionLayer.Children.Add(caption);
 
+        // 右下角：提示条在上，「新版本已准备好」/「服务器正在升级」常驻卡片在最下面（docs/update.md 第 6 节）
+        UpdateCardLayer = new UpdateCard();
+        var corner = UI.VStack(M.Md, ToastLayer, UpdateCardLayer);
+        corner.Align = CrossAlign.End;
+        corner.Margin = ToastLayer.Margin;
+        corner.HorizontalAlignment = HorizontalAlignment.Right;
+        corner.VerticalAlignment = VerticalAlignment.Bottom;
+        ToastLayer.Margin = new Thickness(0);
+
         _root = new Grid();
         _root.Children.Add(_layout);
-        _root.Children.Add(ToastLayer);
+        _root.Children.Add(corner);
         _root.Children.Add(DialogLayer);
         _root.Children.Add(captionLayer);
         _root.Bg(ColorToken.BgChrome);

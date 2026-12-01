@@ -37,10 +37,12 @@ import (
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/fetch"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/gateway"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/mcp"
+	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/model"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/ops"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/paths"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/proc"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/remote"
+	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/update"
 )
 
 // Version 由构建脚本用 -ldflags 注入。
@@ -70,6 +72,10 @@ func Main() {
 	switch cmd {
 	case "daemon":
 		err = runDaemon(args)
+	case "__apply-update":
+		err = update.RunHelper(args)
+	case "update":
+		err = runUpdate(args)
 	case "mcp":
 		err = runMCPBridge()
 	case "askpass":
@@ -125,6 +131,7 @@ Usage:
   paperplane run <project> [config]       start and follow logs (Ctrl-C detaches, does not stop)
   paperplane stop <project|runId>         stop runs
   paperplane shutdown                     stop the running daemon and all runs (never starts one)
+  paperplane update [--check]             check for a new version, download it, update and restart
   paperplane serve [--detach] [--listen addr] [--data-dir dir]
                                           run in the foreground with remote access on (servers, systemd)
   paperplane server info                  remote access: addresses, certificate fingerprint
@@ -289,9 +296,17 @@ func runDaemonOpts(args []string, dopt daemonOpts) error {
 	gw.OnConnect = func(c *gateway.Conn, info json.RawMessage) string {
 		return fm.AttachRemote(fetch.RemoteServer{URL: c.URL(), Fingerprint: c.Fingerprint(), Trusted: c.Trusted(), Token: c.Token(), Client: c.Client(), Info: info})
 	}
-	gw.LocalOps, gw.LocalHandler, gw.LocalEvents = ops.FetchLocalOps, srv.CallHandler(), e.Bus.Subscribe
+	gw.LocalOps, gw.LocalHandler, gw.LocalEvents = ops.GatewayLocalOps(), srv.CallHandler(), e.Bus.Subscribe
 	stop := make(chan bool, 1)
-	reg.Extras = ops.Extras{PID: os.Getpid(), MCPURL: srv.Base() + "/mcp", Shutdown: func(stopRuns bool) { stop <- stopRuns }, Remote: rm, Gateway: gw, Fetch: fm}
+	reexec := false // Linux 无头版升级：换好可执行文件后，停掉运行再原地重新执行
+	um := update.New(update.Options{DataDir: layout.Root, Exe: exe, Version: Version, Headless: Embedded != nil, Logger: logger,
+		Publish:  func(s update.Status) { e.Bus.Publish(model.EvUpdate, s) },
+		Auto:     func() bool { return e.Store.Settings().AutoUpdate },
+		Mirrors:  func() []string { return e.Store.Settings().UpdateMirrors },
+		Shutdown: func() { stop <- true },
+		Reexec:   func() { reexec = true; stop <- true },
+	})
+	reg.Extras = ops.Extras{PID: os.Getpid(), MCPURL: srv.Base() + "/mcp", Shutdown: func(stopRuns bool) { stop <- stopRuns }, Remote: rm, Gateway: gw, Fetch: fm, Update: um}
 	rt := api.Runtime{Port: srv.Port, Token: srv.Token, PID: os.Getpid(), Version: Version, Executable: exe}
 	if err := writeRuntime(layout, rt); err != nil {
 		return err
@@ -306,6 +321,7 @@ func runDaemonOpts(args []string, dopt daemonOpts) error {
 		}
 	}()
 	rm.Start()
+	um.Start()
 	if fixed := ops.RepairCLILinks(exe); len(fixed) > 0 {
 		logger.Printf("command line links now point to %s: %v", exe, fixed)
 	}
@@ -322,6 +338,7 @@ func runDaemonOpts(args []string, dopt daemonOpts) error {
 	case stopRuns = <-stop:
 	}
 	logger.Printf("shutting down (stopRuns=%v)", stopRuns)
+	um.Close()
 	fm.Close()
 	gw.CloseAll()
 	rm.Close()
@@ -331,6 +348,10 @@ func runDaemonOpts(args []string, dopt daemonOpts) error {
 	e.Close(stopRuns)
 	if cur, err := readRuntime(); err == nil && cur.PID == os.Getpid() {
 		_ = os.Remove(layout.RuntimeFile())
+	}
+	if reexec {
+		logger.Printf("restarting into the updated executable")
+		return execSelf(exe)
 	}
 	return nil
 }

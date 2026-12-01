@@ -1,0 +1,23 @@
+{
+  "mobile.update.title": "App Updates",
+  "mobile.update.app": "LemonPaperplane for Android",
+  "mobile.update.info": "Checks the latest build on GitHub at start and every 6 hours, switching to public download mirrors when GitHub can't be reached. A new version is installed only if its signature and checksum are valid. Android asks you to confirm the install; the first time you need to allow installing unknown apps.",
+  "mobile.update.current": "Current version",
+  "mobile.update.status": "Status",
+  "mobile.update.version": "Version {0}",
+  "mobile.update.available": "Version {0} is available",
+  "mobile.update.install": "Download and Install",
+  "mobile.update.installNow": "Install",
+  "mobile.update.failed": "Update failed: {0}",
+  "mobile.update.devBuild": "Debug builds are signed differently and can't update themselves",
+  "mobile.update.noApk": "Version {0} has no package",
+  "mobile.update.badSignature": "The update manifest from {0} has a bad signature and was ignored",
+  "mobile.update.checksum": "The package failed the checksum",
+  "mobile.update.permission.title": "Allow installing updates",
+  "mobile.update.permission.message": "Android requires allowing LemonPaperplane to install unknown apps first. Come back after allowing it and the install continues.",
+  "mobile.update.permission.open": "Open Settings",
+  "mobile.update.server": "Current server",
+  "mobile.update.serverVersion": "Server version",
+  "mobile.update.serverNotUpdatable": "This server can't update itself",
+  "mobile.update.serverError": "The server couldn't check for updates"
+}

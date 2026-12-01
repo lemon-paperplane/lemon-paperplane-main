@@ -3,7 +3,8 @@
 #
 # 用法：./build.sh [版本] [--install] [--linux-headless]
 #   产物：dist/macos/LemonPaperplane-<版本>-macos.dmg（通用二进制，Apple 芯片与 Intel 都能用，macOS 13+）
-#   版本默认取 Xcode 工程的 MARKETING_VERSION
+#         dist/macos/LemonPaperplane-<版本>-macos.zip（自动升级用：zip 里就是 LemonPaperplane.app）
+#   版本默认 = Xcode 工程 MARKETING_VERSION 的主.次 + main 的提交数（如 0.1.15），每次提交自动加一
 #   --install          构建后安装到 /Applications（会停掉正在运行的旧版本和它的后台服务）
 #   --linux-headless   改为构建 Linux 无头版（单个可执行文件，10 个架构）→ dist/linux-headless/
 #
@@ -14,8 +15,10 @@
 #   插件源码           旁边没有 lemon-paperplane-plugin-* 时从 GitHub 下载
 #
 # 环境变量：
-#   SIGN_IDENTITY           签名证书。默认 ad-hoc（-），别的 Mac 首次打开要在「系统设置 → 隐私与安全性」里允许；
-#                           分发给别人用 "Developer ID Application: …"
+#   SIGN_IDENTITY           签名证书（名字或 SHA-1）。不设时用 ~/Documents/LemonPaperplane-Mac签名证书 里的自签名证书
+#                           （放进临时钥匙串，不动登录钥匙串；云端用 Secrets 里同一张），没有这个文件夹时 ad-hoc（-）。
+#                           签名要求锁定这张证书，更新后钥匙串与隐私权限不丢；别的 Mac 首次打开仍要在「隐私与安全性」里允许
+#   SIGN_KEYCHAIN           证书所在的钥匙串文件（不在默认搜索列表里时）
 #   NOTARY_PROFILE          notarytool 的钥匙串配置名（xcrun notarytool store-credentials 建的），设置后自动公证并装订
 #   PAPERPLANE_BUILD_CACHE  工具缓存目录（默认 ~/Library/Caches/LemonPaperplane/build-tools）
 #   GOPROXY / NPM_REGISTRY / PIP_INDEX_URL  指定后不再自动挑下载源
@@ -29,7 +32,9 @@ OLD_APPNAME="Lemon Paperplane" # 改名前的 App 名字，安装时清掉旧的
 CACHE="${PAPERPLANE_BUILD_CACHE:-$HOME/Library/Caches/LemonPaperplane/build-tools}"
 WORK="$MAIN/dist/.work-macos"
 DIST="$MAIN/dist/macos"
-SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+SIGN_IDENTITY="${SIGN_IDENTITY:-}"
+SIGN_KEYCHAIN="${SIGN_KEYCHAIN:-}"
+SIGN_CERT_DIR="$HOME/Documents/LemonPaperplane-Mac签名证书"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
@@ -52,8 +57,15 @@ for a in "$@"; do
   esac
 done
 [ "$(uname -s)" = Darwin ] || die "build.sh 只在 macOS 上运行（Windows 用 build.ps1）"
-[ -n "$VERSION" ] || VERSION="$(pbx MARKETING_VERSION)"
-[ -n "$VERSION" ] || VERSION="0.1.0"
+# 版本号：<MARKETING_VERSION 的主.次>.<main 的提交数>，每次提交自动加一；云端与本机对同一个提交算出的一样
+if [ -z "$VERSION" ]; then
+  base="$(pbx MARKETING_VERSION)"; base="${base:-0.1.0}"; base="$(echo "$base" | cut -d. -f1-2)"
+  n="$(git -C "$MAIN" rev-list --count HEAD 2>/dev/null || true)"
+  if [ -n "$n" ]; then VERSION="$base.$n"; else VERSION="$base.0"; fi
+fi
+# 构建号（CFBundleVersion）= 版本号最后一段
+BUILD_NUMBER="${VERSION##*.}"
+case "$BUILD_NUMBER" in ''|*[!0-9]*) BUILD_NUMBER=1 ;; esac
 HOST_ARCH=arm64
 [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ] || HOST_ARCH=amd64
 mkdir -p "$CACHE"
@@ -332,7 +344,7 @@ EOF
   plset CFBundleDisplayName string "$(pbx INFOPLIST_KEY_CFBundleDisplayName)"
   plset CFBundlePackageType string APPL
   plset CFBundleShortVersionString string "$VERSION"
-  plset CFBundleVersion string "$(pbx CURRENT_PROJECT_VERSION)"
+  plset CFBundleVersion string "$BUILD_NUMBER"
   plset CFBundleSupportedPlatforms array
   $pb -c "Add :CFBundleSupportedPlatforms:0 string MacOSX" "$plist"
   plset LSApplicationCategoryType string "$(pbx INFOPLIST_KEY_LSApplicationCategoryType)"
@@ -371,13 +383,50 @@ EOF
   info "通用二进制；内置插件 $n 个；编辑器网页已带上"
 
   say "签名（${SIGN_IDENTITY}）"
-  local ts=(--timestamp=none)
-  [ "$SIGN_IDENTITY" = "-" ] || ts=(--timestamp)
-  codesign --force --options runtime "${ts[@]}" -s "$SIGN_IDENTITY" "$c/MacOS/paperplane"
-  codesign --force --options runtime "${ts[@]}" -s "$SIGN_IDENTITY" "$c/MacOS/paperplane-plugins"
-  codesign --force --options runtime "${ts[@]}" -s "$SIGN_IDENTITY" "$APP"
+  sign_args
+  codesign --force --options runtime "${SIGN_ARGS[@]}" -s "$SIGN_IDENTITY" "$c/MacOS/paperplane"
+  codesign --force --options runtime "${SIGN_ARGS[@]}" -s "$SIGN_IDENTITY" "$c/MacOS/paperplane-plugins"
+  codesign --force --options runtime "${SIGN_ARGS[@]}" -s "$SIGN_IDENTITY" "$APP"
   codesign --verify --strict "$APP" || die "签名校验失败"
   info "签名校验通过"
+}
+
+# 签名身份：没指定时用本机备份的自签名证书（临时钥匙串）；只有 Developer ID 证书才加苹果时间戳
+setup_signing() {
+  if [ -z "$SIGN_IDENTITY" ]; then
+    if [ -f "$SIGN_CERT_DIR/LemonPaperplane-codesign.p12" ] && [ -f "$SIGN_CERT_DIR/p12-password.txt" ] && [ -f "$SIGN_CERT_DIR/sha1.txt" ]; then
+      mkdir -p "$WORK"
+      SIGN_KEYCHAIN="$WORK/sign.keychain-db"
+      local kp; kp="$(uuidgen)"
+      rm -f "$SIGN_KEYCHAIN"
+      security create-keychain -p "$kp" "$SIGN_KEYCHAIN" >/dev/null
+      security set-keychain-settings -lut 7200 "$SIGN_KEYCHAIN"
+      security unlock-keychain -p "$kp" "$SIGN_KEYCHAIN"
+      security import "$SIGN_CERT_DIR/LemonPaperplane-codesign.p12" -k "$SIGN_KEYCHAIN" -P "$(cat "$SIGN_CERT_DIR/p12-password.txt")" -T /usr/bin/codesign >/dev/null \
+        || die "导入签名证书失败：$SIGN_CERT_DIR"
+      security set-key-partition-list -S apple-tool:,apple: -s -k "$kp" "$SIGN_KEYCHAIN" >/dev/null
+      SIGN_IDENTITY="$(tr -d '[:space:]' < "$SIGN_CERT_DIR/sha1.txt")"
+    else
+      SIGN_IDENTITY="-"
+    fi
+  fi
+}
+
+sign_args() {
+  SIGN_ARGS=(--timestamp=none)
+  if [ "$SIGN_IDENTITY" != "-" ] && security find-identity -v -p codesigning 2>/dev/null | grep -F "$SIGN_IDENTITY" | grep -q "Developer ID Application"; then
+    SIGN_ARGS=(--timestamp)
+  fi
+  [ -z "$SIGN_KEYCHAIN" ] || SIGN_ARGS+=(--keychain "$SIGN_KEYCHAIN")
+}
+
+# ---------------------------------------------------------------- 自动升级用的 zip
+build_update_zip() {
+  local zip="$DIST/LemonPaperplane-$VERSION-macos.zip"
+  mkdir -p "$DIST"
+  rm -f "$zip"
+  ditto -c -k --sequesterRsrc --keepParent "$APP" "$zip" || die "生成升级用 zip 失败"
+  info "$(du -h "$zip" | awk '{print $1}')  $zip"
 }
 
 # ---------------------------------------------------------------- DMG
@@ -413,7 +462,7 @@ PY
     -D background="$MACOS/Packaging/dmg-background.tiff" \
     "$APPNAME" "$DMG" >/dev/null || die "生成 DMG 失败"
   if [ "$SIGN_IDENTITY" != "-" ]; then
-    codesign --force --timestamp -s "$SIGN_IDENTITY" "$DMG"
+    codesign --force "${SIGN_ARGS[@]}" -s "$SIGN_IDENTITY" "$DMG"
   fi
   if [ -n "${NOTARY_PROFILE:-}" ]; then
     say "公证（${NOTARY_PROFILE}）"
@@ -468,6 +517,7 @@ install_app() {
 
 cleanup() {
   local rc=$?
+  [ -z "$SIGN_KEYCHAIN" ] || [[ "$SIGN_KEYCHAIN" != "$WORK/"* ]] || security delete-keychain "$SIGN_KEYCHAIN" >/dev/null 2>&1 || true
   [ -n "${KEEP_WORK:-}" ] || rm -rf "$WORK"
   # 系统会登记构建过程中出现的 .app（中间目录、DMG 挂载点），应用库里只留 /Applications 那一份
   "$MAIN/scripts/clean-stale-apps.sh" >/dev/null 2>&1 || true
@@ -504,11 +554,13 @@ rm -rf "$WORK"
 mkdir -p "$WORK"
 trap cleanup EXIT
 build_editor
+setup_signing
 build_app
 build_dmg
+build_update_zip
 [ "$INSTALL" = 1 ] && install_app
 
 say "完成"
 info "$DMG"
-[ "$SIGN_IDENTITY" = "-" ] && info "未使用开发者证书签名：别的 Mac 首次打开时需要在「系统设置 → 隐私与安全性」里点「仍要打开」"
+[ "${SIGN_ARGS[0]:-}" = "--timestamp" ] || info "没有用 Developer ID 签名公证：别的 Mac 首次打开时需要在「系统设置 → 隐私与安全性」里点「仍要打开」"
 exit 0

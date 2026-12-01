@@ -69,6 +69,7 @@ public sealed class ServerSwitcherList : PPView
         Observe(_model, nameof(AppModel.Server), nameof(AppModel.Connection), nameof(AppModel.SystemInfo), nameof(AppModel.LocalInfo));
         Observe(_model.Runs, nameof(RunStore.Runs));
         Observe(_store, nameof(ServerStore.Servers), nameof(ServerStore.Summaries));
+        Observe(UpdateStore.Shared, nameof(UpdateStore.Server), nameof(UpdateStore.Upgrading));
     }
 
     protected override void OnAppear() => ServerSummaries.Refresh();
@@ -84,6 +85,10 @@ public sealed class ServerSwitcherList : PPView
         col.Children.Add(list.Pad(M.Xs));
         col.Children.Add(new PPDivider(subtle: true));
         var actions = VStack(0,
+            // 当前远程服务器有新版本：一键升级（docs/update.md 第 6 节）
+            UpdateStore.Shared.ServerCanUpgrade
+                ? Footer(L.T("server.update.upgrade"), "download", () => { _close(); UpdateStore.Shared.UpgradeServer(); }).Id("server.upgrade")
+                : null,
             Footer(L.T("server.add"), "plus", () => { _close(); AddServerDialog.Present(); }).Id("server.add"),
             Footer(L.T("server.manage"), "settings", () => { _close(); ServerSettings.Open(); }).Id("server.manage"));
         actions.Align = CrossAlign.Stretch;
@@ -114,6 +119,9 @@ public sealed class ServerSwitcherList : PPView
             ServerSummary.Failed => s.Address + " · " + L.T("server.status.failed"),
             _ => s.Address + " · " + L.T("server.status.disconnected"),
         };
+        if (current && UpdateStore.Shared.Upgrading?.ServerId == s.Id) detail = L.T("server.update.inProgress", s.Name);
+        else if (current && state == ServerSummary.Online && UpdateStore.Shared.ServerCanUpgrade)
+            detail = L.T("server.update.available", UpdateStore.Shared.Server!.LatestVersion);
         int? runs = current ? (_model.Connection.IsConnected ? _model.Runs.ActiveRuns.Count : null) : _store.Summary(s.Id).Runs;
         return Row(ServerDisplay.Icon(os), s.Name, detail, runs, state, current, () => Pick(s)).Id("server.row." + s.Id);
     }

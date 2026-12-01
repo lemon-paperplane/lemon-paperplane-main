@@ -12,7 +12,7 @@ using static LemonPaperplane.UI;
 namespace LemonPaperplane;
 
 /// <summary>
-/// 设置：语言、主题、终端、镜像（测速）、自动下载 / 安装、插件闲置、日志、Git、编辑器、API 与 MCP、关于、插件 settings 视图。
+/// 设置：语言、主题、终端、更新、镜像（测速）、自动下载 / 安装、插件闲置、日志、Git、编辑器、API 与 MCP、关于、插件 settings 视图。
 /// 对应 Mac 的 SettingsPage。Windows 差异：「终端」是 Windows 的终端程序（自动 / Windows Terminal / PowerShell 7 / Windows PowerShell / 命令提示符）；
 /// 「命令行工具」是把安装目录加到用户 PATH（内核 cli.install 在 Windows 上就是这么做的）。
 /// </summary>
@@ -53,7 +53,7 @@ public sealed class SettingsPage : PPView
     protected override UIElement Build()
     {
         // API 与 MCP、命令行工具是本机的：连着远程服务器时不显示（同 Mac）
-        var col = VStack(M.Xxl, General(), Keep("servers", () => new SavedServersSection()), Keep("host", () => new HostSection()), MirrorSection(), Automation(),
+        var col = VStack(M.Xxl, General(), Keep("update", () => new UpdateSection()), Keep("servers", () => new SavedServersSection()), Keep("host", () => new HostSection()), MirrorSection(), Automation(),
             Keep("editor", () => new EditorSettingsSection()), _model.IsRemote ? null : ApiSection(), About());
         foreach (var v in _data.Contributions.ViewsAt(ViewLocation.Settings))
         {

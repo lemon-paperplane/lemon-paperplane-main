@@ -89,6 +89,10 @@ struct ServersSettingsSection: View {
                         .help(tr("host.fingerprint"))
                     }
                 }
+                // 当前连着的这台：服务器版本 / 有新版本时「升级服务器」
+                if servers.currentId == s.id, servers.phase == .ready {
+                    ServerUpdateLine().padding(.top, M.xxs)
+                }
             }
             Spacer(minLength: M.md)
             PPMenuButton(alignment: .trailing, entries: { menu(s) }) {

@@ -545,6 +545,10 @@ public sealed record AppSettings
     public List<string> DisabledPlugins { get; set; } = new();
     /// <summary>settings.editor（缺失时用 new EditorSettings() 的默认值）</summary>
     public EditorSettings? Editor { get; set; }
+    /// <summary>自动检查并在后台下载新版本（旧内核没有这个字段时按开着）</summary>
+    public bool AutoUpdate { get; set; } = true;
+    /// <summary>GitHub 直连不通时用的加速镜像（前缀）；空 = 内核内置列表</summary>
+    public List<string>? UpdateMirrors { get; set; }
 }
 
 // MARK: - 事件
@@ -569,6 +573,10 @@ public static class EventType
     public const string Terminals = "terminals.changed";
     /// <summary>本机内核执行的取回（data: FetchJob）；连远程时网关会把它混进事件流</summary>
     public const string Fetch = "fetch.changed";
+    /// <summary>这个内核自己的升级状态（data: UpdateStatus）：连本机时是 App 的，连远程时是那台服务器的</summary>
+    public const string Update = "update.changed";
+    /// <summary>连远程时网关把本机内核的 update.changed 改成这个名字混进事件流（App 自己的升级）</summary>
+    public const string AppUpdate = "appupdate.changed";
 }
 
 /// <summary>一条事件；Data 先保留为 JToken，由使用方按 Type 解码（e.Decode&lt;Run&gt;()）。</summary>

@@ -35,6 +35,7 @@ final class AppModel: ObservableObject {
     let toasts = ToastStore()
     let bus = EventBus()
     let fetches = FetchStore()
+    let updates = UpdateStore()
 
     private let daemon = DaemonManager(appBundleURL: Bundle.main.bundleURL)
     private let events = EventStream()
@@ -121,6 +122,7 @@ final class AppModel: ObservableObject {
         data.reset()
         runs.reset()
         fetches.reset(serverId: "")
+        updates.resetServer()
         terminals.reset()
         ResourceStore.shared.reset()
         IconStore.shared.clearPluginIcons()
@@ -235,7 +237,8 @@ final class AppModel: ObservableObject {
     private var recovering = false
 
     private func scheduleRecovery() {
-        guard !recovering else { return }
+        // 正在更新并重启：内核是自己退出的，不要再去拉起旧版本的内核
+        guard !recovering, !updates.applying else { return }
         recovering = true
         let gen = generation
         Task {
@@ -342,6 +345,18 @@ final class AppModel: ObservableObject {
         if let fj = r.11 { fetches.load(fj) }
         data.loaded = true
         fixNavigation()
+        await refreshUpdates()
+    }
+
+    /// App 自己的升级状态（appupdate.*：本机接口与网关端口上都由本机内核回答）与远程服务器的（update.*）
+    func refreshUpdates() async {
+        guard let api else { return }
+        let gen = generation
+        let app = try? await api.appUpdateStatus()
+        let server = isRemote ? try? await api.updateStatus() : nil
+        guard gen == generation else { return }
+        if let app { updates.applyApp(app) }
+        updates.applyServer(server)
     }
 
     /// 启动后选一个合理的页面
@@ -450,6 +465,14 @@ final class AppModel: ObservableObject {
             if let list = try? e.decode([TerminalInfo].self) { terminals.list = list }
         case EventType.fetch:
             if let j = try? e.decode(FetchJob.self) { fetches.apply(j) }
+        case EventType.update:
+            // 这条流所属内核自己的：连本机时就是 App，连远程时是那台服务器
+            if let s = try? e.decode(UpdateStatus.self) {
+                if isRemote { updates.applyServer(s) } else { updates.applyApp(s) }
+            }
+        case EventType.appUpdate:
+            // 经网关混进来的本机 App 的升级状态
+            if let s = try? e.decode(UpdateStatus.self) { updates.applyApp(s) }
         default:
             break
         }
@@ -538,6 +561,84 @@ final class AppModel: ObservableObject {
 
     /// 菜单里的「退出」
     func quit() { Task { await quit(confirm: true, terminate: true) } }
+
+    // MARK: 升级
+
+    /// 本机内核开始应用升级（状态 applying）：不再去拉起 / 替换内核，等它真的退出（升级程序已接手）后界面也退出，
+    /// 升级程序换好 App 后重新打开。内核在解压、核对新版本签名时可能失败（状态退回 ready / error）：那就不退出，提示原因。
+    private var updateQuitWatching = false
+
+    func quitForUpdate() {
+        guard !AppDelegate.quitting, !updateQuitWatching, let local = localAPI else { return }
+        updateQuitWatching = true
+        updates.markApplying(true)
+        Task {
+            defer { updateQuitWatching = false }
+            for _ in 0..<60 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard (try? await local.systemInfo(timeout: 1)) != nil else {
+                    // 内核已退出：界面也退出
+                    AppDelegate.quitting = true
+                    events.stop()
+                    NSApp.terminate(nil)
+                    return
+                }
+                if let s = try? await local.appUpdateStatus(), s.state != UpdateState.applying {
+                    // 没能升级（新版本签名不对等）：恢复
+                    updates.markApplying(false)
+                    updates.applyApp(s)
+                    if !s.error.isEmpty { toasts.show("error", tr("update.restartNow"), message: s.error) }
+                    return
+                }
+            }
+            updates.markApplying(false)
+        }
+    }
+
+    /// 远程服务器一键升级后：每 3 秒看一次服务器回来没有、版本变了没有。服务器还在下载时继续等；
+    /// 3 分钟没有任何进展算超时。连不上时经本机内核重新打开网关试。
+    func watchServerUpgrade() {
+        guard let u = updates.serverUpgrade else { return }
+        Task {
+            var deadline = Date().addingTimeInterval(180)
+            while Date() < deadline {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                guard updates.serverUpgrade == u else { return }
+                // 网关还通：问服务器自己的升级状态
+                if servers.currentId == u.serverId, let api, let st = try? await api.updateStatus() {
+                    if st.current != u.fromVersion { finishServerUpgrade(u, version: st.current); return }
+                    if st.isBusy || st.state == UpdateState.ready || st.state == UpdateState.applying {
+                        deadline = Date().addingTimeInterval(180)
+                        continue
+                    }
+                    if st.state == UpdateState.error {
+                        updates.endServerUpgrade()
+                        toasts.show("error", tr("server.update.failed", u.name, st.error))
+                        return
+                    }
+                    continue
+                }
+                // 连不上：重新打开网关试（服务器重启后）
+                guard let local = localAPI, let saved = servers.servers.first(where: { $0.id == u.serverId }),
+                      let token = servers.token(saved.id), !token.isEmpty else { continue }
+                if let gw = try? await local.gatewayOpen(url: saved.url, fingerprint: saved.fingerprint, trusted: saved.trusted, token: token),
+                   let v = gw.info?.version, !v.isEmpty, v != u.fromVersion {
+                    finishServerUpgrade(u, version: v)
+                    return
+                }
+            }
+            guard updates.serverUpgrade == u else { return }
+            updates.endServerUpgrade()
+            toasts.show("warning", tr("server.update.timeout", u.name))
+            if servers.currentId == u.serverId { reconnectServer() }
+        }
+    }
+
+    private func finishServerUpgrade(_ u: UpdateStore.ServerUpgrade, version: String) {
+        updates.endServerUpgrade()
+        toasts.show("success", tr("server.update.done", u.name, version))
+        if servers.currentId == u.serverId { reconnectServer() }
+    }
 
     private func confirmQuit(running n: Int) -> Bool {
         let a = NSAlert()

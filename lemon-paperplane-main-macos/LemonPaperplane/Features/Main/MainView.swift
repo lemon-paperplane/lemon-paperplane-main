@@ -6,6 +6,7 @@ struct MainView: View {
     @ObservedObject private var model = AppModel.shared
     @ObservedObject private var nav = AppModel.shared.nav
     @ObservedObject private var servers = AppModel.shared.servers
+    @ObservedObject private var updates = AppModel.shared.updates
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -29,8 +30,16 @@ struct MainView: View {
                 }
             }
             .background(theme.bgChrome)
-            ToastHost(store: model.toasts)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            // 右下角：轻提示在上，「新版本已准备好」卡片常驻在最下面
+            VStack(alignment: .trailing, spacing: 0) {
+                ToastHost(store: model.toasts)
+                if updates.showReadyCard {
+                    UpdateReadyCard()
+                        .padding([.horizontal, .bottom], M.xl)
+                }
+            }
+            .animation(.easeOut(duration: 0.16), value: updates.showReadyCard)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             DialogHost(store: model.dialogs)
         }
         .frame(minWidth: 760, minHeight: 480)
@@ -44,7 +53,10 @@ struct MainView: View {
         case .connecting where !model.data.loaded:
             connecting(tr("connection.connecting"))
         default:
-            if servers.isRemote {
+            if let u = updates.serverUpgrade, servers.isRemote, servers.currentId == u.serverId {
+                // 远程服务器正在一键升级：显示升级中，不显示「连不上」
+                ServerUpgradingView(upgrade: u)
+            } else if servers.isRemote {
                 switch servers.phase {
                 case .connecting:
                     connecting(tr("server.status.connecting"))

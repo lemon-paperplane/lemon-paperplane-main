@@ -206,6 +206,7 @@ public sealed class PPWebView : Grid
         DialogStore.Shared.Changed += OnDialogsChanged;
         ToastStore.Shared.Added += OnToastAdded;
         ToastStore.Shared.Removed += OnToastRemoved;
+        UpdateStore.Shared.PropertyChanged += OnUpdateCardChanged;
         Theme.Changed += OnThemeChanged;
         L10n.Shared.Changed += OnLocaleChanged;
         _scrollParent = FindAncestor<ScrollViewer>(this);
@@ -222,6 +223,7 @@ public sealed class PPWebView : Grid
         DialogStore.Shared.Changed -= OnDialogsChanged;
         ToastStore.Shared.Added -= OnToastAdded;
         ToastStore.Shared.Removed -= OnToastRemoved;
+        UpdateStore.Shared.PropertyChanged -= OnUpdateCardChanged;
         Theme.Changed -= OnThemeChanged;
         L10n.Shared.Changed -= OnLocaleChanged;
         if (_scrollParent != null) _scrollParent.ScrollChanged -= OnScrollChanged;
@@ -630,11 +632,15 @@ public sealed class PPWebView : Grid
 
     private void OnToastAdded(ToastStore.Toast t) => UpdateRegionTimer();
     private void OnToastRemoved(Guid id) => UpdateRegionTimer();
+    private void OnUpdateCardChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => UpdateRegionTimer();
+
+    /// <summary>右下角的升级卡片（「新版本已准备好」/「服务器正在升级」）在显示。</summary>
+    private static bool UpdateCardShown => UpdateStore.Shared.ShowReadyCard || UpdateStore.Shared.Upgrading != null;
 
     /// <summary>有提示时每 200ms 按提示的位置更新一次窗口区域（提示滑入、堆叠、窗口缩放都跟得上）。</summary>
     private void UpdateRegionTimer()
     {
-        bool need = _loaded && ToastStore.Shared.Toasts.Count > 0 && Window.GetWindow(this) is MainWindow;
+        bool need = _loaded && (ToastStore.Shared.Toasts.Count > 0 || UpdateCardShown) && Window.GetWindow(this) is MainWindow;
         if (need)
         {
             _regionTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => UpdateRegion(), Dispatcher);
@@ -740,7 +746,10 @@ public sealed class PPWebView : Grid
         var list = new List<Rect>();
         if (Window.GetWindow(this) is not MainWindow mw) return list;
         var bounds = new Rect(0, 0, wv.ActualWidth, wv.ActualHeight);
-        foreach (UIElement child in mw.ToastLayer.Children)
+        var items = new List<UIElement>();
+        foreach (UIElement child in mw.ToastLayer.Children) items.Add(child);
+        items.Add(mw.UpdateCardLayer);
+        foreach (var child in items)
         {
             if (child is not FrameworkElement fe || !fe.IsVisible || fe.Opacity < 0.05) continue;
             try

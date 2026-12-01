@@ -344,9 +344,14 @@ function Build-Editor {
 }
 
 # ---------------------------------------------------------------- 主流程
+# 版本号：<MARKETING_VERSION 的主.次>.<main 的提交数>，每次提交自动加一；云端与本机对同一个提交算出的一样
 if (-not $Version) {
     $m = Select-String -Path "$Main\lemon-paperplane-main-macos\LemonPaperplane.xcodeproj\project.pbxproj" -Pattern 'MARKETING_VERSION = ([^;]+);' | Select-Object -First 1
-    $Version = if ($m) { $m.Matches[0].Groups[1].Value.Trim('"') } else { "0.1.0" }
+    $base = if ($m) { $m.Matches[0].Groups[1].Value.Trim('"') } else { "0.1.0" }
+    $base = ($base.Split('.') | Select-Object -First 2) -join '.'
+    $n = ""
+    if (Get-Command git -ErrorAction SilentlyContinue) { $n = (& git -C $Main rev-list --count HEAD 2>$null) }
+    $Version = if ($n -match '^\d+$') { "$base.$n" } else { "$base.0" }
 }
 New-Item -ItemType Directory -Force $Cache | Out-Null
 Say "LemonPaperplane $Version · Windows 构建（工具缓存：$Cache）"

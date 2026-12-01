@@ -15,7 +15,7 @@ import (
 // system.shutdown 防止把无头服务器停掉；mcp.config 会带出服务器的本机令牌（本机令牌绝不出这台机器）。
 func remoteDenied(name string) bool {
 	return strings.HasPrefix(name, "gateway.") || name == "system.shutdown" || name == "mcp.config" ||
-		FetchLocalOps[name] || fetchClientOnly[name]
+		FetchLocalOps[name] || fetchClientOnly[name] || UpdateLocalOps[name]
 }
 
 // auditRemoteCall：远程调用的写操作记进审计日志（只记操作名）。
