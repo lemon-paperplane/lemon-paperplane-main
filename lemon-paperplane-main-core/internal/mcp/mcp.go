@@ -15,7 +15,7 @@ import (
 var supportedVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
 // Instructions 是给 AI 的使用说明。
-const Instructions = `Lemon Paperplane manages local software projects without an editor (like IntelliJ IDEA's project, run and Git features).
+const Instructions = `LemonPaperplane manages local software projects without an editor (like IntelliJ IDEA's project, run and Git features).
 Typical flow: project_list (or project_import a folder) -> run_start {projectId, wait: 60} -> run_logs {consoleId: runId} -> if the run failed, run_get shows diagnoses with fixes -> fix_apply {runId, fixId}.
 Toolchains (JDK/Node/Python/Go) and dependencies are resolved and installed automatically; project_problems lists what is missing.
 Git: vcs_status, vcs_diff, vcs_commit, vcs_push, vcs_pull, vcs_branches, vcs_log and more, all taking projectId.
@@ -109,7 +109,7 @@ func (h *Handler) dispatch(ctx context.Context, method string, params json.RawMe
 		return map[string]any{
 			"protocolVersion": ver,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "lemon-paperplane", "title": "Lemon Paperplane", "version": h.Version},
+			"serverInfo":      map[string]any{"name": "lemon-paperplane", "title": "LemonPaperplane", "version": h.Version},
 			"instructions":    Instructions,
 		}, nil
 	case "ping":

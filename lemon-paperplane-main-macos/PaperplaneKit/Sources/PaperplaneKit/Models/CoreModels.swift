@@ -28,6 +28,8 @@ public struct Project: Codable, Hashable, Identifiable {
     public var defaultConfigId: String?
     /// 连接远程服务器时运行地址的打开方式（运行配置 id → 设置；没有记录的按两种都显示）
     @DefDict public var remoteLinks: [String: RemoteLinks]
+    /// 运行配置「完成后取回」的服务器侧设置（运行配置 id → 取哪些文件、什么时候取）
+    @DefDict public var fetch: [String: FetchSpec]
 
     /// 全部运行配置（按模块顺序）
     public var allRunConfigs: [RunConfig] { modules.flatMap { $0.runConfigs } }
@@ -181,6 +183,8 @@ public struct ProjectSummary: Codable, Hashable, Identifiable {
     public var lastRun: LastRun?
     /// 连接远程服务器时运行地址的打开方式（运行配置 id → 设置；没有记录的按两种都显示）
     @DefDict public var remoteLinks: [String: RemoteLinks]
+    /// 设了「完成后取回」的运行配置（id → when）
+    @DefDict public var fetch: [String: String]
 
     public init(id: String, name: String, path: String, workspaceId: String, status: String = "idle") {
         self.id = id; self.name = name; self.path = path; self.workspaceId = workspaceId; self.status = status
@@ -558,6 +562,8 @@ public enum EventType {
     public static let vcs = "vcs.changed"
     public static let stats = "stats"
     public static let terminals = "terminals.changed"
+    /// 本机内核执行的取回（data = FetchJob）；经网关连远程时也混在事件流里
+    public static let fetch = "fetch.changed"
 }
 
 /// 一条事件，data 先保留为 JSONValue，由使用方按 type 解码。
@@ -609,6 +615,8 @@ public struct SystemInfo: Codable, Hashable {
     @DefString public var pathSeparator: String
     /// 远程协议版本
     @DefInt public var apiVersion: Int
+    /// 这个内核（数据目录）的固定编号：取回文件的本机设置按它区分服务器（老版本没有）
+    @DefString public var instanceId: String
 }
 
 // MARK: - 各操作的专用输出

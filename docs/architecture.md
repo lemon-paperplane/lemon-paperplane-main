@@ -1,6 +1,6 @@
-# Lemon Paperplane 总体架构
+# LemonPaperplane 总体架构
 
-Lemon Paperplane（中文名：柠檬纸飞机，命令行 `paperplane`）是一个**没有编辑器**的工程管理器：把 IntelliJ IDEA / WebStorm / PyCharm / GoLand 里「导入即识别、自动装依赖、一键运行、看日志、诊断修复、Git 管理」这一套拿出来，做成一个轻量的原生桌面工具。目标用户场景是 vibe coding：关心效果，不关心代码。
+LemonPaperplane（中英文界面都叫这个名字，命令行 `paperplane`）是一个**没有编辑器**的工程管理器：把 IntelliJ IDEA / WebStorm / PyCharm / GoLand 里「导入即识别、自动装依赖、一键运行、看日志、诊断修复、Git 管理」这一套拿出来，做成一个轻量的原生桌面工具。目标用户场景是 vibe coding：关心效果，不关心代码。
 
 ## 1. 设计原则
 

@@ -13,5 +13,6 @@
   "settings.cli.info": "Adds the installation folder to your user PATH so you can use paperplane run, logs and more in a terminal (takes effect in new terminals).",
   "menubar.openWindow": "Open Main Window",
   "server.err.keychain": "Could not save the access key to Windows Credential Manager",
-  "host.autostart.info": "Starts the background service at login (with its tray icon), so this computer can be reached without opening the window."
+  "host.autostart.info": "Starts the background service at login (with its tray icon), so this computer can be reached without opening the window.",
+  "runconfig.fetch.keep.info": "When there are more fetches than this, the oldest fetch folders move to the Recycle Bin."
 }

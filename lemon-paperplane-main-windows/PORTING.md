@@ -99,6 +99,7 @@ lemon-paperplane-main-windows/
 | 版本控制 | 完成，已合并（差异、日志图虚拟化自绘） |
 | 文件、编辑窗口、终端、WebView2、代码输入框、插件网页视图 | 完成，已合并（编辑器网页同时支持 WKWebView 与 WebView2） |
 | 远程服务器（docs/remote.md 第 5 节：左上角切换器、添加服务器、设置 → 服务器、选择服务器上的文件夹、运行地址转发 / 直连、远程时隐藏本机操作；`Core/Servers.cs`、`Features/Servers/*`） | 完成，Windows 上连本机另起的服务器内核测过（连接码 / 账号密码、导入运行、端口转发、吊销后 403、服务器断开与恢复、本机内核重启后重开网关） |
+| 完成后取回（docs/remote.md 第 7 节：运行配置对话框「完成后取回」`Features/Project/RunConfigFetchSection.cs`、启动项取回按钮与菜单 `Features/Launch/FetchButton.cs`、进度与提示 `Core/FetchStore.cs`、托盘系统通知 `Tray.Notify`） | 已写完，只在 Mac 上用 Roslyn 对 net48 参考程序集编译通过、PaperplaneKit 测试用 Mono 跑过；没在 Windows 上编译、没离屏渲染、没真机点过 |
 | 打包（安装包 + zip，x64 / ARM64） | 根目录 `build.cmd`，新电脑也能直接出包 |
 
 已知还没在真实鼠标 / 桌面上验证的：卡片与工作区拖动排序、系统选择文件夹对话框弹出、贴靠布局弹出、托盘浮窗位置、多显示器 DPI。

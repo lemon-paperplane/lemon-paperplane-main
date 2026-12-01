@@ -52,7 +52,7 @@ const sharedPlugin = {
       const p = SHARED[args.path].split(".").map((k) => `[${JSON.stringify(k)}]`).join("");
       // 以 CommonJS 形式导出，esbuild 把具名 import 变成属性访问（运行时读取，不需要列出导出名）
       return {
-        contents: `var cm = globalThis.cm; if (!cm || !cm${p}) throw new Error(${JSON.stringify("Lemon Paperplane editor: window.cm." + SHARED[args.path] + " is not available")}); module.exports = cm${p};`,
+        contents: `var cm = globalThis.cm; if (!cm || !cm${p}) throw new Error(${JSON.stringify("LemonPaperplane editor: window.cm." + SHARED[args.path] + " is not available")}); module.exports = cm${p};`,
         loader: "js",
       };
     });
@@ -73,7 +73,7 @@ export async function buildModule({ source, entry, out, minify = true }) {
     outfile: out,
     plugins: [sharedPlugin],
     logLevel: "silent",
-    banner: { js: "// Lemon Paperplane editor module. Built by lemon-paperplane-main-editor/scripts/build-lang.mjs" },
+    banner: { js: "// LemonPaperplane editor module. Built by lemon-paperplane-main-editor/scripts/build-lang.mjs" },
   };
   if (source != null) opts.stdin = { contents: source, resolveDir: ROOT, sourcefile: path.basename(out), loader: "js" };
   else opts.entryPoints = [path.resolve(entry)];

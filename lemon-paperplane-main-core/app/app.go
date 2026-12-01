@@ -1,4 +1,4 @@
-// paperplane 是 Lemon Paperplane 内核与命令行。
+// paperplane 是 LemonPaperplane 内核与命令行。
 //
 //	paperplane daemon [--detach]   启动内核
 //	paperplane serve               前台运行并打开远程监听（服务器、systemd 用）
@@ -34,6 +34,7 @@ import (
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/api"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/console"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/engine"
+	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/fetch"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/gateway"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/mcp"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/ops"
@@ -113,7 +114,7 @@ func Main() {
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `Lemon Paperplane
+	fmt.Fprint(os.Stderr, `LemonPaperplane
 
 Usage:
   paperplane                              interactive menu (when run in a terminal)
@@ -284,8 +285,13 @@ func runDaemonOpts(args []string, dopt daemonOpts) error {
 		return err
 	}
 	gw := gateway.New(srv.EditorDir, Version, logger)
+	fm := fetch.New(e, logger)
+	gw.OnConnect = func(c *gateway.Conn, info json.RawMessage) string {
+		return fm.AttachRemote(fetch.RemoteServer{URL: c.URL(), Fingerprint: c.Fingerprint(), Trusted: c.Trusted(), Token: c.Token(), Client: c.Client(), Info: info})
+	}
+	gw.LocalOps, gw.LocalHandler, gw.LocalEvents = ops.FetchLocalOps, srv.CallHandler(), e.Bus.Subscribe
 	stop := make(chan bool, 1)
-	reg.Extras = ops.Extras{PID: os.Getpid(), MCPURL: srv.Base() + "/mcp", Shutdown: func(stopRuns bool) { stop <- stopRuns }, Remote: rm, Gateway: gw}
+	reg.Extras = ops.Extras{PID: os.Getpid(), MCPURL: srv.Base() + "/mcp", Shutdown: func(stopRuns bool) { stop <- stopRuns }, Remote: rm, Gateway: gw, Fetch: fm}
 	rt := api.Runtime{Port: srv.Port, Token: srv.Token, PID: os.Getpid(), Version: Version, Executable: exe}
 	if err := writeRuntime(layout, rt); err != nil {
 		return err
@@ -300,6 +306,9 @@ func runDaemonOpts(args []string, dopt daemonOpts) error {
 		}
 	}()
 	rm.Start()
+	if fixed := ops.RepairCLILinks(exe); len(fixed) > 0 {
+		logger.Printf("command line links now point to %s: %v", exe, fixed)
+	}
 	if dopt.serve {
 		printServeBanner(rm.Status())
 	}
@@ -313,6 +322,7 @@ func runDaemonOpts(args []string, dopt daemonOpts) error {
 	case stopRuns = <-stop:
 	}
 	logger.Printf("shutting down (stopRuns=%v)", stopRuns)
+	fm.Close()
 	gw.CloseAll()
 	rm.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

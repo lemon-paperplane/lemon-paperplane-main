@@ -1,5 +1,5 @@
 #!/bin/bash
-# 柠檬纸飞机 macOS 一键构建：在任何一台 Mac 上（包括全新的）执行，缺什么自动准备，最后产出拖拽安装的 DMG。
+# LemonPaperplane macOS 一键构建：在任何一台 Mac 上（包括全新的）执行，缺什么自动准备，最后产出拖拽安装的 DMG。
 #
 # 用法：./build.sh [版本] [--install] [--linux-headless]
 #   产物：dist/macos/LemonPaperplane-<版本>-macos.dmg（通用二进制，Apple 芯片与 Intel 都能用，macOS 13+）
@@ -24,7 +24,8 @@ set -euo pipefail
 MAIN="$(cd "$(dirname "$0")" && pwd)"
 MACOS="$MAIN/lemon-paperplane-main-macos"
 PBXPROJ="$MACOS/LemonPaperplane.xcodeproj/project.pbxproj"
-APPNAME="Lemon Paperplane"
+APPNAME="LemonPaperplane"
+OLD_APPNAME="Lemon Paperplane" # 改名前的 App 名字，安装时清掉旧的那一份
 CACHE="${PAPERPLANE_BUILD_CACHE:-$HOME/Library/Caches/LemonPaperplane/build-tools}"
 WORK="$MAIN/dist/.work-macos"
 DIST="$MAIN/dist/macos"
@@ -439,6 +440,7 @@ install_app() {
   say "安装到 /Applications"
   # 先停掉正在运行的旧版本（界面与后台服务；服务里的工程会被停止）
   pkill -TERM -f "/$APPNAME.app/Contents/MacOS/$APPNAME" >/dev/null 2>&1 || true
+  pkill -TERM -f "/$OLD_APPNAME.app/Contents/MacOS/$OLD_APPNAME" >/dev/null 2>&1 || true
   # 不用 paperplane call：没有服务时它会拉起一个新的
   local rt="$HOME/Library/Application Support/LemonPaperplane/runtime.json"
   if [ -f "$rt" ]; then
@@ -454,6 +456,12 @@ install_app() {
   fi
   rm -rf "/Applications/$APPNAME.app"
   ditto "$APP" "/Applications/$APPNAME.app"
+  # 改名前的那一份（Lemon Paperplane.app）移到废纸篓，/Applications 只留一份
+  if [ -d "/Applications/$OLD_APPNAME.app" ]; then
+    "$LSREGISTER" -u "/Applications/$OLD_APPNAME.app" >/dev/null 2>&1 || true
+    mv "/Applications/$OLD_APPNAME.app" "$HOME/.Trash/$OLD_APPNAME $(date +%H%M%S).app" 2>/dev/null || rm -rf "/Applications/$OLD_APPNAME.app"
+    info "旧名字的 /Applications/$OLD_APPNAME.app 已移到废纸篓"
+  fi
   "$LSREGISTER" -f "/Applications/$APPNAME.app"
   info "已安装：/Applications/$APPNAME.app"
 }
@@ -468,7 +476,7 @@ cleanup() {
 
 # ---------------------------------------------------------------- 主流程
 if [ "$HEADLESS" = 1 ]; then
-  say "柠檬纸飞机 $VERSION · Linux 无头版构建（工具缓存：${CACHE}）"
+  say "LemonPaperplane $VERSION · Linux 无头版构建（工具缓存：${CACHE}）"
   ensure_go
   ensure_goproxy
   say "准备插件源码"
@@ -481,7 +489,7 @@ if [ "$HEADLESS" = 1 ]; then
   exit 0
 fi
 
-say "柠檬纸飞机 $VERSION · macOS 构建（工具缓存：${CACHE}）"
+say "LemonPaperplane $VERSION · macOS 构建（工具缓存：${CACHE}）"
 ensure_clt
 ensure_go
 ensure_goproxy

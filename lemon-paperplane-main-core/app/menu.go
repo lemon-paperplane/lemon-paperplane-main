@@ -380,9 +380,9 @@ func unitText(userName, exe string) string {
 	if d := os.Getenv("PAPERPLANE_DATA_DIR"); d != "" {
 		env = "Environment=" + strconv.Quote("PAPERPLANE_DATA_DIR="+d) + "\n"
 	}
-	return `# 柠檬纸飞机服务器（Linux 无头版）systemd 单元，由 paperplane 菜单「设为开机自动运行」生成。
+	return `# LemonPaperplane 服务器（Linux 无头版）systemd 单元，由 paperplane 菜单「设为开机自动运行」生成。
 [Unit]
-Description=Lemon Paperplane server
+Description=LemonPaperplane server
 After=network-online.target
 Wants=network-online.target
 

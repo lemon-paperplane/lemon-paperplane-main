@@ -1,4 +1,4 @@
-// paperplane：柠檬纸飞机内核与命令行（实现在 app 包，Linux 无头版共用）。
+// paperplane：LemonPaperplane 内核与命令行（实现在 app 包，Linux 无头版共用）。
 package main
 
 import "github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/app"

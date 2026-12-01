@@ -1,4 +1,4 @@
-Lemon Paperplane for Windows — third-party software
+LemonPaperplane for Windows — third-party software
 ====================================================
 
 Newtonsoft.Json 13.0.3 — MIT License

@@ -1,4 +1,4 @@
-// Package sdk 是 Lemon Paperplane 插件协议的类型定义与 Go 实现。
+// Package sdk 是 LemonPaperplane 插件协议的类型定义与 Go 实现。
 //
 // 插件是一个独立可执行文件，通过 stdin/stdout 与内核交换 JSON-RPC 2.0 消息，
 // 帧格式与 LSP 相同（Content-Length 头 + 空行 + JSON 正文）。stderr 会被内核收进 daemon 日志。

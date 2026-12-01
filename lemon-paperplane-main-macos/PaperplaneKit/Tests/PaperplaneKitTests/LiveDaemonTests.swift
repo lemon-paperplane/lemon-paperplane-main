@@ -79,6 +79,80 @@ final class LiveDaemonTests: XCTestCase {
         let logs = try await api.logs(consoleId: run.id, tail: 3)
         XCTAssertLessThanOrEqual(logs.lines.count, 3)
     }
+
+    /// 完成后取回：规则存服务器、文件夹存本机，立即取回 → 新文件夹里有文件；进度事件能解码（本机内核既是服务器也是客户端）
+    func testFetchRoundTrip() async throws {
+        let m = try manager()
+        guard let (api, info) = await m.probe() else { return XCTFail("daemon 不可达") }
+        XCTAssertFalse(info.instanceId.isEmpty)
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("pp-fetch-\(UUID().uuidString)")
+        let proj = root.appendingPathComponent("proj"), out = root.appendingPathComponent("out")
+        try fm.createDirectory(at: proj.appendingPathComponent("dist/lib"), withIntermediateDirectories: true)
+        try Data("exe".utf8).write(to: proj.appendingPathComponent("dist/app.exe"))
+        try Data("dll".utf8).write(to: proj.appendingPathComponent("dist/lib/a.dll"))
+        try Data("pdb".utf8).write(to: proj.appendingPathComponent("dist/app.pdb"))
+        defer { try? fm.removeItem(at: root) }
+        let ws = try await api.workspaces()
+        let p = try await api.importProject(path: proj.path, workspaceId: try XCTUnwrap(ws.first?.id))
+        defer { Task { try? await api.removeProject(p.id) } }
+        let c = try await api.launchAddCommand(projectId: p.id, name: "build release", command: "echo ok", cwd: "")
+
+        // 预览未保存的规则
+        let pv = try await api.fetchMatch(projectId: p.id, rules: [FetchRule(path: "dist/**"), FetchRule(path: "!*.pdb"), FetchRule(path: "dist/*.msi")])
+        XCTAssertEqual(pv.files.map(\.dest).sorted(), ["app.exe", "lib/a.dll"])
+        XCTAssertEqual(pv.unmatched, ["dist/*.msi"])
+        // 规则（服务器）
+        let none = try await api.fetchSpec(projectId: p.id, configId: c.configId)
+        XCTAssertNil(none)
+        let spec = try await api.fetchSetSpec(projectId: p.id, configId: c.configId, rules: [FetchRule(path: "dist/**", into: "bin"), FetchRule(path: "!*.pdb")], when: FetchWhen.manual)
+        XCTAssertEqual(spec?.effectiveWhen, FetchWhen.manual)
+        let saved = try await api.fetchSpec(projectId: p.id, configId: c.configId)
+        XCTAssertEqual(saved?.rules.first?.into, "bin")
+        let summary = try await api.projects().first { $0.id == p.id }
+        XCTAssertEqual(summary?.fetchWhen(for: c.configId), FetchWhen.manual)
+        let full = try await api.project(p.id)
+        XCTAssertEqual(full.fetchSpec(for: c.configId)?.rules.count, 2)
+        // 没设本机文件夹时立即取回报错
+        do {
+            _ = try await api.fetchStart(projectId: p.id, configId: c.configId)
+            XCTFail("应当报错")
+        } catch let e as APIError {
+            XCTAssertEqual(e.code, APIError.codeUserError)
+        }
+        // 本机文件夹
+        let t = try await api.fetchSetTarget(projectId: p.id, configId: c.configId, dir: out.path, keep: 3, configName: "build release")
+        XCTAssertEqual(t?.dir, out.path)
+        let t2 = try await api.fetchTarget(projectId: p.id, configId: c.configId)
+        XCTAssertEqual(t2?.keep, 3)
+
+        let events = EventStream()
+        let gotEnd = expectation(description: "fetch.changed ended")
+        gotEnd.assertForOverFulfill = false
+        events.start(client: api) { u in
+            if case .event(let e) = u, e.type == EventType.fetch, let j = try? e.decode(FetchJob.self), !j.isRunning { gotEnd.fulfill() }
+        }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let job = try await api.fetchStart(projectId: p.id, configId: c.configId, configName: "build release")
+        XCTAssertEqual(job.trigger, "manual")
+        await fulfillment(of: [gotEnd], timeout: 20)
+        events.stop()
+        let done = try await api.fetchJobs(projectId: p.id, configId: c.configId).first { $0.id == job.id }
+        XCTAssertEqual(done?.state, FetchJob.succeeded)
+        let dir = try XCTUnwrap(done?.dir)
+        XCTAssertTrue(URL(fileURLWithPath: dir).lastPathComponent.hasPrefix("build release_"))
+        XCTAssertTrue(fm.fileExists(atPath: dir + "/bin/app.exe"))
+        XCTAssertTrue(fm.fileExists(atPath: dir + "/bin/lib/a.dll"))
+        XCTAssertFalse(fm.fileExists(atPath: dir + "/bin/app.pdb"))
+        // 本机自己不在「要盯的远程服务器」里
+        let servers = try await api.fetchServers()
+        XCTAssertEqual(servers, [])
+        // 删掉本机设置与规则
+        let cleared = try await api.fetchSetTarget(projectId: p.id, configId: c.configId, dir: "", keep: 0)
+        XCTAssertNil(cleared)
+        let removed = try await api.fetchSetSpec(projectId: p.id, configId: c.configId, rules: [], when: FetchWhen.success)
+        XCTAssertNil(removed)
+    }
 }
 
 private final class LinesBox: @unchecked Sendable {

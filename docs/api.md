@@ -7,7 +7,7 @@
 - daemon 启动后写 `$DATA/runtime.json`（权限 0600）：
 
 ```json
-{"port": 47213, "token": "<随机 32 字节 hex>", "pid": 12345, "version": "0.1.0", "executable": "/Applications/Lemon Paperplane.app/Contents/MacOS/paperplane"}
+{"port": 47213, "token": "<随机 32 字节 hex>", "pid": 12345, "version": "0.1.0", "executable": "/Applications/LemonPaperplane.app/Contents/MacOS/paperplane"}
 ```
 
 - 只监听 `127.0.0.1`。所有请求带 `Authorization: Bearer <token>`；Host 头必须是 `127.0.0.1:<port>` 或 `localhost:<port>`；带 `Origin` 头的请求一律拒绝（浏览器跨站防护），插件 webview 例外（见第 6 节）。
@@ -136,6 +136,10 @@ Content-Type: application/json
 | `launch.stop` | `{workspaceId 可选, projectId 可选, configIds 可选}` | `{stopped, errors}` |
 
 `launch.setAlias` `{projectId, configId, alias}`：给启动项起别名（只在「启动」里显示，运行配置本身的名字不变；空字符串清除，最长 80 字）。别名在 `ProjectSummary.launchAlias`（configId → 别名）；移出启动时一并删除。
+
+### 完成后取回
+
+运行配置跑完后把服务器上的文件下载到这台电脑（每次一个新文件夹）。规则存在服务器的工程上（`fetch.spec` / `fetch.setSpec` / `fetch.match`，`GET /api/v1/files/raw` 下载），放到哪个文件夹存在客户端本机（`fetch.target` / `setTarget` / `start` / `jobs` / `cancel`，经网关调用时由本机内核处理）。进度事件 `fetch.changed`（data 为 `FetchJob`）。完整说明见 [remote.md 第 7 节](remote.md#7-完成后取回远程编译产物拉回本机)。
 
 ### 终端
 

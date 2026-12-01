@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/engine"
+	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/fetch"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/gateway"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/remote"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/schema"
@@ -44,6 +45,7 @@ type Extras struct {
 	Shutdown func(stopRuns bool)
 	Remote   *remote.Manager  // 本机作为服务器（远程监听、密钥、账号）
 	Gateway  *gateway.Manager // 连接远程服务器的网关
+	Fetch    *fetch.Manager   // 完成后取回（这台电脑这一侧）
 }
 
 // New 创建注册表并注册全部内置操作。
@@ -51,6 +53,7 @@ func New(e *engine.Engine) *Registry {
 	r := &Registry{e: e, ops: map[string]*Op{}}
 	r.registerAll()
 	r.registerRemote()
+	r.registerFetch()
 	return r
 }
 

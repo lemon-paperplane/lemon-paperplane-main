@@ -108,7 +108,7 @@ func cmdHeadless(args []string) error {
 		return err
 	}
 	src := `// 由 scripts/ppbuild headless 生成，不要手改。
-// 柠檬纸飞机 Linux 无头版：内核 + 全部内置插件在一个可执行文件里；插件仍是独立进程（` + "`<自己> __plugin <id>`" + `）。
+// LemonPaperplane Linux 无头版：内核 + 全部内置插件在一个可执行文件里；插件仍是独立进程（` + "`<自己> __plugin <id>`" + `）。
 package main
 
 import (

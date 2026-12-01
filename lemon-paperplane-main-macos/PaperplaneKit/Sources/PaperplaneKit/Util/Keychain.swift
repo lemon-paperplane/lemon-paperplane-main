@@ -38,7 +38,7 @@ public struct ServerKeychain: Sendable {
         guard st == errSecItemNotFound else { return false }
         var add = query(account)
         add[kSecValueData as String] = data
-        add[kSecAttrLabel as String] = label ?? "Lemon Paperplane server"
+        add[kSecAttrLabel as String] = label ?? "LemonPaperplane server"
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }

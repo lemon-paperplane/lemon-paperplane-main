@@ -4,7 +4,7 @@ import PaperplaneKit
 /// 连不上远程服务器的原因（docs/remote.md 4.2 的错误码）
 struct ServerFailure: Equatable {
     enum Kind: Equatable {
-        case unreachable // 连不上 / 服务器不是柠檬纸飞机
+        case unreachable // 连不上 / 服务器不是 LemonPaperplane
         case fingerprint // 证书指纹和保存的不一样
         case unauthorized // 访问密钥失效（被吊销）或没有保存密钥
         case rateLimited
@@ -118,7 +118,7 @@ final class ServerStore: ObservableObject {
     /// 新增或更新（同 id 替换），密钥进钥匙串
     @discardableResult
     func save(_ s: SavedServer, token: String?) -> Bool {
-        if let token, !keychain.setToken(token, for: s.id, label: "Lemon Paperplane · " + s.name) { return false }
+        if let token, !keychain.setToken(token, for: s.id, label: "LemonPaperplane · " + s.name) { return false }
         if let i = servers.firstIndex(where: { $0.id == s.id }) { servers[i] = s } else { servers.append(s) }
         persist()
         return true

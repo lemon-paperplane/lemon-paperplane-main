@@ -24,6 +24,9 @@ struct RunConfigDialog: View {
     /// 连着远程服务器时运行地址的打开方式（runconfig.setRemoteLinks；至少选一个）
     @State private var remoteLinks: RemoteLinks
     private let initialRemoteLinks: RemoteLinks
+    /// 完成后取回：编辑中的内容与打开时的内容（保存时只写有变化的部分；新建、复制时打开时的内容为空）
+    @State private var fetch: FetchDraft
+    @State private var fetchInitial = FetchDraft()
     @ObservedObject private var data = AppModel.shared.data
     @Environment(\.theme) private var theme
 
@@ -38,8 +41,13 @@ struct RunConfigDialog: View {
             _values = State(initialValue: [:])
             _env = State(initialValue: [])
             initialRemoteLinks = .both
+            _fetch = State(initialValue: FetchDraft())
         case .edit(let c), .duplicate(let c):
             initialRemoteLinks = project.remoteLinks(for: c.id)
+            // 规则先用工程里带的（立刻显示），本机文件夹打开后再从本机内核取（loadFetch）
+            let draft = FetchDraft(spec: project.fetchSpec(for: c.id))
+            _fetch = State(initialValue: draft)
+            if case .edit = mode { _fetchInitial = State(initialValue: draft) }
             _moduleId = State(initialValue: c.moduleId ?? project.modules.first?.id ?? "")
             _name = State(initialValue: { if case .duplicate = mode { return c.name + " " + tr("runconfig.copySuffix") } else { return c.name } }())
             _values = State(initialValue: c.options)
@@ -139,6 +147,8 @@ struct RunConfigDialog: View {
                     PPDivider(subtle: true)
                     remoteLinksRow
                 }
+                PPDivider(subtle: true)
+                FetchSettingsSection(projectId: project.id, configName: name, draft: $fetch, showErrors: showErrors)
                 if let error { PPAlert(tone: "danger", title: error) }
             }
         } footer: {
@@ -148,6 +158,7 @@ struct RunConfigDialog: View {
                 .disabled(typeId.isEmpty)
         }
         .task(id: moduleId) { await loadTypes() }
+        .task { await loadFetch() }
         .task(id: moduleId + "|" + typeId + "|" + liveKeys.joined(separator: ",")) { await refreshLiveOptions() }
         .onChange(of: typeId) { t in
             if isCreate {
@@ -196,12 +207,42 @@ struct RunConfigDialog: View {
         }
     }
 
+    /// 编辑 / 复制：从服务器取最新的规则、从本机内核取本机文件夹（复制时一起带到新配置上）
+    private func loadFetch() async {
+        let source: RunConfig? = { if case .edit(let c) = mode { return c }; if case .duplicate(let c) = mode { return c }; return nil }()
+        guard let source, let api = AppModel.shared.api else { return }
+        async let sp = api.fetchSpec(projectId: project.id, configId: source.id)
+        async let tg = api.fetchTarget(projectId: project.id, configId: source.id)
+        let spec = (try? await sp) ?? project.fetchSpec(for: source.id)
+        let target = (try? await tg) ?? nil
+        let loaded = FetchDraft(spec: spec, target: target)
+        // 用户还没动过才替换（取回来之前已经开始编辑的不覆盖）
+        if fetch == fetchInitial || fetch == FetchDraft(spec: project.fetchSpec(for: source.id)) { fetch = loaded }
+        if isEdit { fetchInitial = loaded }
+    }
+
+    /// 保存取回设置：规则有变化写服务器，本机文件夹有变化（或配置改了名、文件夹名要跟着变）写本机内核
+    private func saveFetch(api: APIClient, configId: String, name: String, renamed: Bool) async throws {
+        if fetch.specDiffers(from: fetchInitial) {
+            try await api.fetchSetSpec(projectId: project.id, configId: configId, rules: fetch.cleanRules, when: fetch.when)
+        }
+        if fetch.targetDiffers(from: fetchInitial) || (renamed && !fetch.cleanDir.isEmpty) {
+            try await api.fetchSetTarget(projectId: project.id, configId: configId, dir: fetch.cleanDir, keep: fetch.keep, configName: name)
+        }
+    }
+
     private func close() { AppModel.shared.dialogs.dismiss(id) }
 
     private func submit() {
         let n = name.trimmingCharacters(in: .whitespaces)
         if n.isEmpty || !FormView.missingRequired(fields, values).isEmpty {
             showErrors = true
+            return
+        }
+        // 只设了本机文件夹、没写要取回的文件
+        if !fetch.cleanDir.isEmpty && fetch.cleanRules.isEmpty {
+            showErrors = true
+            error = tr("runconfig.fetch.needRules")
             return
         }
         busy = true
@@ -213,10 +254,12 @@ struct RunConfigDialog: View {
             do {
                 let api = try AppModel.shared.client()
                 var configId = ""
+                var renamed = false
                 switch mode {
                 case .edit(let c):
                     _ = try await api.updateRunConfig(projectId: project.id, configId: c.id, name: n, options: opts, env: envDict)
                     configId = c.id
+                    renamed = c.name != n
                 case .create, .duplicate:
                     let c = try await api.createRunConfig(projectId: project.id, moduleId: moduleId, type: typeId, name: n,
                                                           options: opts, env: envDict)
@@ -228,6 +271,9 @@ struct RunConfigDialog: View {
                 if AppModel.shared.isRemote, remoteLinks != before, !configId.isEmpty {
                     try await api.setRemoteLinks(projectId: project.id, configId: configId,
                                                  forward: remoteLinks.forward, direct: remoteLinks.direct)
+                }
+                if !configId.isEmpty {
+                    try await saveFetch(api: api, configId: configId, name: n, renamed: renamed)
                 }
                 AppModel.shared.bus.projectChanged.send(project.id)
                 close()

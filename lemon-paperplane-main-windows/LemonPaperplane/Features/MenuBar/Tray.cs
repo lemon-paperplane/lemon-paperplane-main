@@ -21,6 +21,8 @@ public sealed class Tray : IDisposable
     private Forms.NotifyIcon? _icon;
     private TrayFlyout? _flyout;
     private DateTime _flyoutClosedAt;
+    /// <summary>当前系统通知被点击时执行（取回完成「打开文件夹」）</summary>
+    private Action? _balloonClick;
 
     private Tray() { }
 
@@ -39,6 +41,14 @@ public sealed class Tray : IDisposable
             _flyout?.Hide();
             MainWindow.Current?.ShowMainWindow();
         };
+        _icon.BalloonTipClicked += (_, _) =>
+        {
+            var a = _balloonClick;
+            _balloonClick = null;
+            if (a != null) Application.Current?.Dispatcher.BeginInvoke(a);
+            else MainWindow.Current?.ShowMainWindow();
+        };
+        _icon.BalloonTipClosed += (_, _) => _balloonClick = null;
         Theme.SystemThemeChanged += (_, _) => UpdateIcon();
         // 调试桥：{"cmd":"tray","x":…,"y":…} 在给定屏幕像素位置（默认鼠标位置）弹出托盘浮窗（ssh 里没法点托盘图标）
         DebugBridge.Extra["tray"] = r =>
@@ -92,6 +102,28 @@ public sealed class Tray : IDisposable
     }
 
     public void HideFlyout() => _flyout?.Hide();
+
+    /// <summary>
+    /// 系统通知（Windows 10/11 显示为通知横幅）：主窗口没显示时用，界面里的提示看不到。
+    /// level 是提示级别（success / warning / error）；点击执行 onClick，没有时打开主窗口。
+    /// </summary>
+    public void Notify(string level, string title, string? message = null, Action? onClick = null)
+    {
+        if (_icon == null) return;
+        _balloonClick = onClick;
+        // 正文不能为空：没有正文时标题当正文（标题最长 63 字，正文 255 字）
+        var hasMessage = !string.IsNullOrEmpty(message);
+        _icon.BalloonTipTitle = !hasMessage ? "" : title.Length > 63 ? title.Substring(0, 62) + "…" : title;
+        var text = hasMessage ? message! : title;
+        _icon.BalloonTipText = text.Length > 255 ? text.Substring(0, 254) + "…" : text;
+        _icon.BalloonTipIcon = level switch
+        {
+            "error" or "danger" => Forms.ToolTipIcon.Error,
+            "warning" => Forms.ToolTipIcon.Warning,
+            _ => Forms.ToolTipIcon.Info,
+        };
+        _icon.ShowBalloonTip(5000);
+    }
 
     public void Dispose()
     {

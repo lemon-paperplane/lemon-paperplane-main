@@ -35,6 +35,8 @@ public sealed record Project
     public string? DefaultConfigId { get; set; }
     /// <summary>连接远程服务器时运行地址的打开方式（运行配置 id → 设置）；没有记录的配置两种都要</summary>
     public Dictionary<string, RemoteLinks> RemoteLinks { get; set; } = new();
+    /// <summary>运行配置「完成后取回」的服务器侧设置（运行配置 id → 取哪些文件、什么时候取）</summary>
+    public Dictionary<string, FetchSpec> Fetch { get; set; } = new();
 
     /// <summary>全部运行配置（按模块顺序）</summary>
     public List<RunConfig> AllRunConfigs => Modules.SelectMany(m => m.RunConfigs).ToList();
@@ -197,6 +199,11 @@ public sealed record ProjectSummary
 
     /// <summary>某个运行配置的远程访问方式（没有记录时两种都要）</summary>
     public RemoteLinks LinksOf(string configId) => RemoteLinks.TryGetValue(configId, out var l) ? l : new RemoteLinks();
+    /// <summary>设了「完成后取回」的运行配置（运行配置 id → when）</summary>
+    public Dictionary<string, string> Fetch { get; set; } = new();
+
+    /// <summary>这个运行配置有没有设「完成后取回」的规则</summary>
+    public bool HasFetch(string configId) => Fetch.ContainsKey(configId);
 
     /// <summary>是否有运行中（含启动中、准备中、停止中）的运行</summary>
     public bool HasActiveRun => Runs.Any(r => RunState.IsActive(r.State));
@@ -560,6 +567,8 @@ public static class EventType
     public const string Vcs = "vcs.changed";
     public const string Stats = "stats";
     public const string Terminals = "terminals.changed";
+    /// <summary>本机内核执行的取回（data: FetchJob）；连远程时网关会把它混进事件流</summary>
+    public const string Fetch = "fetch.changed";
 }
 
 /// <summary>一条事件；Data 先保留为 JToken，由使用方按 Type 解码（e.Decode&lt;Run&gt;()）。</summary>
@@ -612,6 +621,8 @@ public sealed record SystemInfo
     public string PathSeparator { get; set; } = "";
     /// <summary>远程协议版本</summary>
     public int ApiVersion { get; set; }
+    /// <summary>这个内核（数据目录）的固定编号：取回文件按它区分服务器（取回事件的 serverId）</summary>
+    public string InstanceId { get; set; } = "";
 
     /// <summary>路径分隔符（缺省时按操作系统推断）</summary>
     public string Separator => PathSeparator.Length > 0 ? PathSeparator : Os == "windows" || Os.Length == 0 ? "\\" : "/";

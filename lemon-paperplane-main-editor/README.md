@@ -1,6 +1,6 @@
 # lemon-paperplane-main-editor
 
-Lemon Paperplane 的文件编辑器网页（CodeMirror 6 + 原生 DOM，TypeScript + esbuild）。契约见 `../docs/editor.md`。
+LemonPaperplane 的文件编辑器网页（CodeMirror 6 + 原生 DOM，TypeScript + esbuild）。契约见 `../docs/editor.md`。
 
 ```bash
 npm ci                 # registry 见 .npmrc（npmmirror）

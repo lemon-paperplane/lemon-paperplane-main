@@ -37,7 +37,7 @@ var categoryRank = map[string]int{"framework": 0, "language": 1, "runtime": 2, "
 // Summary 生成工程卡片摘要。
 func (e *Engine) Summary(p *model.Project) model.ProjectSummary {
 	s := model.ProjectSummary{ID: p.ID, Name: p.Name, Path: p.Path, WorkspaceID: p.WorkspaceID, DefaultConfigID: p.DefaultConfigID, Configs: []model.ConfigBrief{}, Facets: []model.FacetBadge{},
-		Launch: launchIDs(p), LaunchAlias: launchAliases(p), RemoteLinks: p.RemoteLinks, LastRun: p.LastRun}
+		Launch: launchIDs(p), LaunchAlias: launchAliases(p), RemoteLinks: p.RemoteLinks, Fetch: fetchBrief(p), LastRun: p.LastRun}
 	seen := map[string]bool{}
 	prio := map[string]int{}
 	for _, m := range p.Modules {
@@ -378,7 +378,7 @@ func (e *Engine) SystemInfo(pid int, locale, mcpURL string) model.SystemInfo {
 		MemoryMB: round1(proc.RSSMB(pid)), PluginProcs: len(pp), PluginMemoryMB: round1(proc.RSSMB(pp...)),
 		Locale: locale, MirrorRegion: region,
 		Plugins: len(e.Plugins.Active()), PluginDirs: e.cfg.BundledDirs,
-		PathSeparator: string(filepath.Separator), APIVersion: remoteAPIVersion,
+		PathSeparator: string(filepath.Separator), APIVersion: remoteAPIVersion, InstanceID: e.InstanceID(),
 	}
 	info.Hostname, _ = os.Hostname()
 	info.Home, _ = os.UserHomeDir()

@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/i18n"
+	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/model"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/remote"
 )
 
@@ -85,6 +86,15 @@ type Manager struct {
 	Version   string
 	Logger    *log.Logger
 
+	// OnConnect：网关打开（或复用）、fetch.watch 时调用，返回这台服务器的编号（取回文件用）
+	OnConnect func(c *Conn, info json.RawMessage) string
+	// LocalOps / LocalHandler：经网关调用时由本机内核自己处理的操作（取回文件的本机设置等），
+	// 处理时可用 ConnFrom(ctx) 拿到是哪台服务器
+	LocalOps     map[string]bool
+	LocalHandler http.Handler
+	// LocalEvents：订阅本机内核的事件，其中 fetch.changed 会混进转发的事件流（界面连着远程时也能看到本机的取回进度）
+	LocalEvents func() (<-chan model.Event, func())
+
 	mu    sync.Mutex
 	conns map[string]*Conn
 }
@@ -113,6 +123,24 @@ type Conn struct {
 
 	fmu      sync.Mutex
 	forwards map[int]net.Listener
+
+	serverKey string // OnConnect 给的服务器编号
+}
+
+// URL 是服务器地址；Fingerprint / Trusted 是证书校验方式；Token 是访问密钥；Client 是固定指纹的 HTTP 客户端。
+func (c *Conn) URL() string          { return c.base.String() }
+func (c *Conn) Fingerprint() string  { return c.fingerprint }
+func (c *Conn) Trusted() bool        { return c.trusted }
+func (c *Conn) Token() string        { return c.token }
+func (c *Conn) Client() *http.Client { return c.client }
+func (c *Conn) ServerKey() string    { return c.serverKey }
+
+type connKey struct{}
+
+// ConnFrom 取经网关调用本机操作时对应的服务器（不是经网关调用时为 nil）。
+func ConnFrom(ctx context.Context) *Conn {
+	c, _ := ctx.Value(connKey{}).(*Conn)
+	return c
 }
 
 func randHex(n int) string {
@@ -299,6 +327,9 @@ func (m *Manager) Open(ctx context.Context, rawURL, fingerprint, token string, t
 			if err != nil {
 				return nil, err
 			}
+			if m.OnConnect != nil {
+				c.serverKey = m.OnConnect(c, info)
+			}
 			return &OpenResult{ID: c.ID, Port: c.port, Token: c.localToken, Info: info}, nil
 		}
 	}
@@ -318,6 +349,9 @@ func (m *Manager) Open(ctx context.Context, rawURL, fingerprint, token string, t
 		return nil, err
 	}
 	c.ln, c.port = ln, ln.Addr().(*net.TCPAddr).Port
+	if m.OnConnect != nil {
+		c.serverKey = m.OnConnect(c, info)
+	}
 	c.srv = &http.Server{Handler: c.handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = c.srv.Serve(ln) }()
 	m.mu.Lock()
@@ -325,6 +359,27 @@ func (m *Manager) Open(ctx context.Context, rawURL, fingerprint, token string, t
 	m.mu.Unlock()
 	m.Logger.Printf("gateway %s: %s → 127.0.0.1:%d", c.ID, u, c.port)
 	return &OpenResult{ID: c.ID, Port: c.port, Token: c.localToken, Info: info}, nil
+}
+
+// Watch 校验访问密钥后把服务器交给 OnConnect（不开回环端口）：界面启动时让本机内核盯着设了取回的其他服务器。
+func (m *Manager) Watch(ctx context.Context, rawURL, fingerprint, token string, trusted bool) (string, error) {
+	u, err := parseURL(rawURL)
+	if err != nil {
+		return "", err
+	}
+	if !trusted && fingerprint == "" {
+		return "", &Error{C: "bad_request", Msg: i18n.T("gw.noFingerprint"), St: 400}
+	}
+	c := &Conn{ID: randHex(6), base: u, fingerprint: fingerprint, trusted: trusted, token: token,
+		client: newClient(u, fingerprint, trusted), mgr: m, forwards: map[int]net.Listener{}}
+	info, err := c.systemInfo(ctx)
+	if err != nil {
+		return "", err
+	}
+	if m.OnConnect == nil {
+		return "", nil
+	}
+	return m.OnConnect(c, info), nil
 }
 
 // systemInfo 用访问密钥调一次 system.info（顺便验证密钥）。
@@ -484,8 +539,111 @@ func (c *Conn) handler() http.Handler {
 			return
 		}
 		r.Header.Del("Authorization")
+		if m := c.mgr; m.LocalHandler != nil && strings.HasPrefix(r.URL.Path, "/api/v1/call/") && m.LocalOps[strings.TrimPrefix(r.URL.Path, "/api/v1/call/")] {
+			m.LocalHandler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), connKey{}, c)))
+			return
+		}
+		if r.URL.Path == "/api/v1/events" && c.mgr.LocalEvents != nil {
+			c.serveEvents(w, r)
+			return
+		}
 		proxy.ServeHTTP(w, r)
 	})
+}
+
+// serveEvents 转发服务器的事件流，并按整条消息插入本机内核的 fetch.changed。
+func (c *Conn) serveEvents(w http.ResponseWriter, r *http.Request) {
+	req, _ := http.NewRequestWithContext(r.Context(), "GET", c.base.String()+"/api/v1/events", nil)
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Accept", "text/event-stream")
+	resp, err := c.client.Do(req)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return
+		}
+		code := "unreachable"
+		var fe *fingerprintError
+		if errors.As(err, &fe) {
+			code = "fingerprint_mismatch"
+		}
+		writeGatewayErr(w, http.StatusBadGateway, code, friendlyNetErr(err))
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		if resp.StatusCode == http.StatusUnauthorized {
+			writeGatewayErr(w, http.StatusForbidden, "remote_unauthorized", i18n.T("gw.keyRevoked"))
+			return
+		}
+		for k, v := range resp.Header {
+			w.Header()[k] = v
+		}
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, io.LimitReader(resp.Body, 1<<20))
+		return
+	}
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(http.StatusOK)
+	fl.Flush()
+	var mu sync.Mutex
+	write := func(b []byte) {
+		mu.Lock()
+		_, _ = w.Write(b)
+		fl.Flush()
+		mu.Unlock()
+	}
+	ch, cancel := c.mgr.LocalEvents()
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			case ev, ok := <-ch:
+				if !ok {
+					return
+				}
+				if ev.Type != model.EvFetch {
+					continue
+				}
+				if b, err := json.Marshal(ev); err == nil {
+					write([]byte("data: " + string(b) + "\n\n"))
+				}
+			}
+		}
+	}()
+	defer func() {
+		close(stop)
+		cancel()
+		wg.Wait()
+	}()
+	br := bufio.NewReaderSize(resp.Body, 64<<10)
+	var frame []byte
+	for {
+		line, err := br.ReadBytes('\n')
+		frame = append(frame, line...)
+		if len(line) > 0 && (string(line) == "\n" || string(line) == "\r\n") {
+			write(frame)
+			frame = frame[:0]
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func writeGatewayErr(w http.ResponseWriter, status int, code, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": code, "message": msg}})
 }
 
 // serveEditor：编辑器网页用本机的（和界面版本一致，服务器上不需要）。

@@ -2,7 +2,7 @@
 
 客户端（Mac / Windows 界面）除了管理本机，还能连到其他「服务器」，像用本机一样管理那台机器上的工程、运行、终端、文件、插件和设置。
 
-- **服务器** = 一个柠檬纸飞机内核（`paperplane daemon`）。本机界面自带的内核就是「本机」这台服务器。
+- **服务器** = 一个 LemonPaperplane 内核（`paperplane daemon`）。本机界面自带的内核就是「本机」这台服务器。
 - 服务器可以是：开着「允许其他设备连接本机」的 Mac / Windows，或 Linux 无头版（`lemon-paperplane-main-linux-headless`，单个可执行文件，没有界面）。
 - 三端共用一份 Go 内核，平台相关的代码按 `_darwin.go` / `_windows.go` / `_linux.go` 分开。
 
@@ -206,3 +206,87 @@ paperplane server enable | disable
 - 构建：`./build.sh --linux-headless`（Mac）或 `build.cmd -LinuxHeadless`（Windows），缺 Go 时自动准备；产物在 `dist/linux-headless/`，附 `SHA256SUMS`。实现是 `scripts/ppbuild headless`：生成 `lemon-paperplane-main-core/headless-gen/`（入口程序 + 插件表 + 嵌入的插件目录），内核入口在可复用的 `lemon-paperplane-main-core/app` 包里。
 - 实测（Docker / QEMU 里的 Alpine，经网关从 Mac 端到端：导入、运行、`/proc` 端口检测、端口转发、远程终端）：amd64、arm64、armv7、armv6、386、riscv64、ppc64le、s390x 全部通过；loong64、mips64le 只验证编译。
 - 部署、systemd、配置、安全建议见 [lemon-paperplane-main-linux-headless/README.md](../lemon-paperplane-main-linux-headless/README.md)。
+
+## 7. 完成后取回（远程编译、产物拉回本机）
+
+场景：Mac 连着远程 Windows，在 Windows 上跑 `build.cmd` 编出 exe，跑完自动把 exe 拉回 Mac。连本机时同样能用（等于把产物复制到另一个文件夹并保留历史）。
+
+### 7.1 存在哪
+
+| 存什么 | 存在哪 | 说明 |
+|---|---|---|
+| 取哪些文件、什么时候取（`FetchSpec`） | **服务器**的工程上：`Project.fetch[配置id]` | 跟着工程走，重新识别不丢；换一台电脑连上来也看得到；运行配置删掉时一并删掉 |
+| 放到这台电脑哪个文件夹、保留几次（`Target`） | **客户端本机内核**：`$DATA/fetch/targets.json`，按 服务器 `instanceId` + 工程 + 运行配置 | 每台电脑各自设置；没设的电脑不会取回 |
+| 取回记录 | 客户端 `$DATA/fetch/history.json`（最近 200 次） | |
+
+服务器编号 = `system.info.instanceId`（数据目录里第一次生成的随机编号）。老版本服务器没有时用 `fp:<指纹>` / `url:<地址>`。
+
+### 7.2 规则（`FetchRule {path, into}`）
+
+- `path` 相对工程根（也可以写绝对路径），`/` 和 `\` 都当分隔符；`*` `?` `[..]` 匹配一段名字，`**` 匹配任意层文件夹（含零层）。Windows / macOS 服务器上不区分大小写。
+- 放进取回文件夹的位置 = `into` + 相对「通配符前面那段目录」的路径：`dist/*.exe` → `app.exe`；`dist/**/*.dll` → `lib/a.dll`。不带通配符：文件 → 文件名；文件夹 → 带上文件夹名整个取（`build/out` → `out/...`）。
+- `!` 开头是排除：不含 `/` 时按文件名匹配（`!*.pdb`），否则按相对工程根的路径（`!build/out/tmp/**`）。
+- 相对路径不能用 `..` 跳出工程（要取工程外的写绝对路径）；`into` 不能跳出取回文件夹。最多 50 条规则、1 万个文件、遍历 20 万项。
+- `when`：`success`（默认：正常退出、退出码 0、不是用户停止）| `always`（每次结束，失败也取）| `manual`（只手动）。
+
+### 7.3 怎么执行
+
+```
+客户端本机内核（internal/fetch）                                  服务器
+  ├ 盯运行事件：本机 → 订阅自己的事件总线；远程 → 用访问密钥订阅服务器 /api/v1/events
+  │   （只盯设了 Target 的服务器；断线 2～30 秒退避重连，重连后用 run.list 补漏）
+  ├ 运行结束 → fetch.spec 看 when → fetch.match 取文件清单 ───────────▶ 按规则匹配
+  ├ 4 路并行 GET /api/v1/files/raw?projectId&path ─────────────────────▶ 流式发文件（支持 Range）
+  │   写到 <文件夹>/.<名字>_<日期时间>.partial/，核对字节数，保留修改时间
+  ├ 全部成功 → 改名为 <运行配置名>_<日期时间>（重名加 -2）；失败 / 取消 → 删掉 .partial
+  └ 保留次数 > 0：多出来的旧取回文件夹（只限自己建的、还在这个文件夹里的）移到废纸篓 / 回收站
+```
+
+- 每次取回**整体一个新文件夹**，这次匹配到的文件全部放在里面，和以前的取回互不影响。
+- 远程服务器的访问密钥只在本机内核内存里：网关打开（界面切到那台服务器）时交给取回管理器；界面切走、网关关掉后**继续盯着**，内核退出即忘。界面启动时用 `fetch.servers` 找出设了取回的服务器，按地址 + 指纹对上已保存的服务器，从钥匙串 / 凭据管理器取密钥调 `fetch.watch`，这样没切过去的服务器也会自动取回。访问密钥被吊销（401）就停止盯这台。
+- 进度：本机事件总线上的 `fetch.changed`（data = `FetchJob`）。**经网关连远程时，网关把本机的 `fetch.changed` 按整条消息混进转发的事件流**，界面不用再单独连本机内核；界面按 `job.serverId == 当前服务器 instanceId` 决定显示在哪。
+- 「这台电脑上」的操作（`fetch.target` / `setTarget` / `start` / `jobs` / `cancel`）经网关调用时**由本机内核处理，不转发**，服务器身份取这条网关的；远程监听上直接调一律拒绝（`fetch.servers` / `fetch.watch` 同样只能本机调）。
+
+### 7.4 操作
+
+服务器这一侧（经网关转发给服务器）：
+
+| 操作 | 参数 | 返回 |
+|---|---|---|
+| `fetch.spec` | `{projectId, configId}` | `FetchSpec` 或 null |
+| `fetch.setSpec` | `{projectId, configId, rules, when}` | `FetchSpec`；`rules` 为空时删掉设置并返回 null |
+| `fetch.match` | `{projectId, configId?, rules?}` | `{spec, files: [{path, dest, size, modTime}], bytes, unmatched, truncated}`；传 `rules` 时预览未保存的规则 |
+| `GET /api/v1/files/raw?projectId=&path=` | `path` 用 `fetch.match` 给的 | 文件内容（`application/octet-stream`，支持 Range）；相对路径不能跳出工程 |
+
+`ProjectSummary.fetch`：`{配置id: when}`，设了取回的运行配置（启动页据此显示「取回」按钮）。
+
+这台电脑这一侧（本机内核处理）：
+
+| 操作 | 参数 | 返回 |
+|---|---|---|
+| `fetch.target` | `{projectId, configId}` | `Target` 或 null |
+| `fetch.setTarget` | `{projectId, configId, dir, keep, configName?}` | `Target`；`dir` 为空 = 删除；`dir` 必须是绝对路径（`~` 开头会展开）；`keep` 0～1000，0 = 全部保留 |
+| `fetch.start` | `{projectId, configId, configName?, runId?}` | `FetchJob`（手动；同一个运行配置正在取回时返回那一次）；没设 Target 报 `user_error` |
+| `fetch.jobs` | `{projectId?, configId?, active?, limit?}` | `[FetchJob]`：当前服务器的，进行中的在前，然后是历史（新的在前） |
+| `fetch.cancel` | `{id}` | — |
+| `fetch.servers`（internal） | — | `[{id, name, url, fingerprint, trusted, watching}]`：设了取回的远程服务器（不含密钥） |
+| `fetch.watch`（internal） | `{url, fingerprint, trusted, token}` | `{serverId}`：校验密钥后交给取回管理器盯着（不开回环端口） |
+
+```jsonc
+// Target
+{ "serverId": "9f2c…", "serverName": "WIN-BUILD", "url": "https://192.168.1.20:47290", "fingerprint": "sha256:…", "trusted": false,
+  "projectId": "…", "configId": "…", "configName": "build-release", "dir": "/Users/me/Downloads/MyApp", "keep": 0, "updatedAt": "…" }
+// FetchJob
+{ "id": "f1733…-3", "serverId": "9f2c…", "serverName": "WIN-BUILD", "projectId": "…", "configId": "…", "configName": "build-release",
+  "runId": "…", "trigger": "auto" /* auto | manual */, "state": "running" /* running | succeeded | failed | cancelled | empty */,
+  "files": 3, "doneFiles": 1, "bytes": 52428800, "doneBytes": 1048576, "current": "lib/a.dll",
+  "dir": "/Users/me/Downloads/MyApp/build-release_20261201-153012" /* 完成后才有 */,
+  "unmatched": ["dist/*.msi"], "error": "", "startedAt": "…", "endedAt": "…" }
+```
+
+### 7.5 界面（Mac 与 Windows 一致；手机版不做）
+
+- **运行配置对话框**新增分组「完成后取回」（本机、远程都显示）：时机下拉（成功结束后 / 每次结束后 / 只手动）；规则列表（每行：路径输入框 + 「放到」输入框 + 删除；「添加」）；「取回到这台电脑」：路径框 + 「选择…」（**永远是本机的系统选择文件夹框**，连着远程也一样）+ 保留（全部保留 / 最近 N 次）；下面一行实时预览（规则改动后停 0.6 秒调 `fetch.match` 传 rules：「现在匹配到 3 个文件，共 5.2 MB」，可展开看清单；没匹配到的规则标出来）和文件夹名示例。保存：规则有变化调 `fetch.setSpec`，本机设置有变化调 `fetch.setTarget`；只设了文件夹没写规则时报「先写要取回的文件」。复制运行配置时规则和本机文件夹一起带过去。
+- **启动页**：设了取回（`ProjectSummary.fetch` 里有）的启动项多一个「取回」图标按钮（`download`）：点 = `fetch.start`；没设本机文件夹时提示并给「去设置」（打开运行配置对话框）；正在取回时按钮变成进度（悬停「正在取回 2/3 个文件 · 45%」，点击取消）。启动项的 ··· 菜单：立即取回、打开最近一次取回的文件夹、取回设置…。
+- **通知**：任何服务器的取回结束（成功 / 失败 / 没匹配到）都弹通知，成功的带「打开文件夹」；不是当前服务器的加「来自 X」。
+- **界面启动**：本机内核连上后调 `fetch.servers`，对上已保存的服务器就调 `fetch.watch`。

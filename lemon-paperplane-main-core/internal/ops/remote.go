@@ -11,10 +11,11 @@ import (
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/remote"
 )
 
-// remoteDenied：经远程监听调用时拒绝的操作。gateway.* 是客户端功能；system.shutdown 防止把无头服务器停掉；
-// mcp.config 会带出服务器的本机令牌（本机令牌绝不出这台机器）。
+// remoteDenied：经远程监听调用时拒绝的操作。gateway.* 与「这台电脑上」的取回（fetch.target 等）是客户端功能；
+// system.shutdown 防止把无头服务器停掉；mcp.config 会带出服务器的本机令牌（本机令牌绝不出这台机器）。
 func remoteDenied(name string) bool {
-	return strings.HasPrefix(name, "gateway.") || name == "system.shutdown" || name == "mcp.config"
+	return strings.HasPrefix(name, "gateway.") || name == "system.shutdown" || name == "mcp.config" ||
+		FetchLocalOps[name] || fetchClientOnly[name]
 }
 
 // auditRemoteCall：远程调用的写操作记进审计日志（只记操作名）。

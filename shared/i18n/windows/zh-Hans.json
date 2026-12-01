@@ -13,5 +13,6 @@
   "settings.cli.info": "把安装目录加到用户 PATH，在终端里使用 paperplane run、logs 等命令（新打开的终端生效）。",
   "menubar.openWindow": "打开主窗口",
   "server.err.keychain": "没能把访问密钥存进 Windows 凭据管理器",
-  "host.autostart.info": "登录后自动启动后台服务（托盘显示图标），不用打开窗口也能被连接。"
+  "host.autostart.info": "登录后自动启动后台服务（托盘显示图标），不用打开窗口也能被连接。",
+  "runconfig.fetch.keep.info": "超过保留次数时，最早的取回文件夹移到回收站。"
 }

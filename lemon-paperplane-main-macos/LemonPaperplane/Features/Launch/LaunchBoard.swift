@@ -192,10 +192,13 @@ private struct LaunchGroupView: View {
             .padding(.horizontal, M.lg)
             .frame(height: M.toolbarHeight)
             PPDivider(subtle: true)
+            // 同组有任何一项设了取回：没设的项给「取回」按钮留位，各行按钮对齐
+            let reserveFetch = group.items.contains { p.fetchWhen(for: $0.id) != nil }
             VStack(spacing: 0) {
                 ForEach(Array(group.items.enumerated()), id: \.element.id) { i, c in
                     if i > 0 { PPDivider(subtle: true).padding(.leading, M.lg) }
-                    LaunchItemRow(project: p, config: c, showModule: Set(group.items.map(\.moduleId)).count > 1 || !c.moduleName.isEmpty)
+                    LaunchItemRow(project: p, config: c, showModule: Set(group.items.map(\.moduleId)).count > 1 || !c.moduleName.isEmpty,
+                                  reserveFetch: reserveFetch)
                 }
             }
             .padding(.vertical, M.xxs)
@@ -211,7 +214,9 @@ private struct LaunchItemRow: View {
     let project: ProjectSummary
     let config: ConfigBrief
     let showModule: Bool
+    var reserveFetch = false
     @ObservedObject private var runs = AppModel.shared.runs
+    @ObservedObject private var fetches = AppModel.shared.fetches
     @ObservedObject private var nav = AppModel.shared.nav
     @State private var hover = false
     @Environment(\.theme) private var theme
@@ -322,6 +327,11 @@ private struct LaunchItemRow: View {
                     Actions.run(projectId: project.id, configId: config.id)
                 }
             }
+            if hasFetch {
+                fetchButton
+            } else if reserveFetch {
+                Color.clear.frame(width: M.iconButtonSmall, height: M.iconButtonSmall)
+            }
             PPIconButton("terminal", help: tr("launch.logs"), size: M.iconButtonSmall, iconSize: M.iconSmall) {
                 nav.openRunConsole(projectId: project.id, configId: config.id)
             }
@@ -334,6 +344,28 @@ private struct LaunchItemRow: View {
         }
     }
 
+    // MARK: 完成后取回
+
+    private var hasFetch: Bool { project.fetchWhen(for: config.id) != nil }
+
+    /// 取回按钮：平时点了立即取回；正在取回时显示进度，点了取消
+    @ViewBuilder private var fetchButton: some View {
+        if let job = fetches.active(projectId: project.id, configId: config.id) {
+            FetchProgressButton(job: job) { FetchActions.cancel(job.id) }
+        } else {
+            PPIconButton("download", help: fetchHelp, size: M.iconButtonSmall, iconSize: M.iconSmall) {
+                FetchActions.fetchNow(projectId: project.id, configId: config.id, configName: config.name)
+            }
+        }
+    }
+
+    private var fetchHelp: String {
+        guard let last = fetches.lastEnded(projectId: project.id, configId: config.id), let at = last.endedAt else {
+            return tr("launch.fetch.now")
+        }
+        return tr("launch.fetch.now") + "\n" + tr("launch.fetch.last", VCSDate.short(at))
+    }
+
     private func menu(_ active: Run?) -> [MenuEntry] {
         var e: [MenuEntry] = []
         if let active {
@@ -344,6 +376,20 @@ private struct LaunchItemRow: View {
         }
         e.append(.item(tr("launch.logs"), icon: "terminal") { nav.openRunConsole(projectId: project.id, configId: config.id) })
         e.append(.item(tr("launch.alias.set"), icon: "pencil") { editAlias() })
+        e.append(.divider)
+        let pid = project.id, cid = config.id, cname = config.name
+        if hasFetch {
+            if let job = fetches.active(projectId: pid, configId: cid) {
+                e.append(.item(tr("launch.fetch.cancel"), icon: "x") { FetchActions.cancel(job.id) })
+            } else {
+                e.append(.item(tr("launch.fetch.now"), icon: "download") { FetchActions.fetchNow(projectId: pid, configId: cid, configName: cname) })
+            }
+            let last = fetches.lastFolder(projectId: pid, configId: cid)
+            e.append(.item(tr("launch.fetch.openLast"), icon: "folder-open", disabled: last == nil) {
+                if let last { FetchActions.revealLocal(last) }
+            })
+        }
+        e.append(.item(tr("launch.fetch.settings"), icon: "settings") { FetchActions.openSettings(projectId: pid, configId: cid) })
         e.append(.divider)
         e.append(.item(tr("launch.remove"), icon: "x") {
             Actions.setLaunch(projectId: project.id, configIds: [config.id], on: false)
@@ -739,5 +785,44 @@ struct AddRunnableDialog: View {
             }
             busy = false
         }
+    }
+}
+
+// MARK: - 取回进度
+
+/// 正在取回：圆环进度（还没拿到文件清单时转圈），悬停显示取消；点击取消
+private struct FetchProgressButton: View {
+    let job: FetchJob
+    let cancel: () -> Void
+    @State private var hover = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: cancel) {
+            ZStack {
+                if hover {
+                    PPIcon("x", size: M.iconSmall, color: theme.danger)
+                } else if let pct = job.percent {
+                    Circle().stroke(theme.neutralSubtle, lineWidth: 2)
+                    Circle().trim(from: 0, to: CGFloat(pct) / 100)
+                        .stroke(theme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                } else {
+                    PPSpinner(size: M.iconSmall, color: theme.accent)
+                }
+            }
+            .frame(width: M.iconSmall, height: M.iconSmall)
+            .frame(width: M.iconButtonSmall, height: M.iconButtonSmall)
+            .background(RoundedRectangle(cornerRadius: M.radiusSM).fill(hover ? theme.bgHover : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(helpText)
+    }
+
+    private var helpText: String {
+        let progress = job.percent.map { tr("launch.fetch.progress", job.doneFiles, job.files, $0) } ?? tr("launch.fetch.preparing")
+        return progress + "\n" + tr("launch.fetch.cancel")
     }
 }

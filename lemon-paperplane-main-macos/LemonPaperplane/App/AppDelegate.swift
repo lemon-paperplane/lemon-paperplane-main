@@ -28,6 +28,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.showMainWindow()
             }
         }
+        Self.trashRenamedCopy()
+    }
+
+    /// 改名前的 App 叫「Lemon Paperplane.app」：装了新名字的这一份后，把 /Applications 里同一个 Bundle ID 的旧名字副本
+    /// 移到废纸篓，启动台 / 应用库只留一份。等几秒，让 DaemonManager 先把旧副本里的内核换掉。
+    private static func trashRenamedCopy() {
+        let me = Bundle.main.bundleURL
+        guard me.path.hasPrefix("/Applications/") else { return } // 开发构建不动用户装的 App
+        let old = URL(fileURLWithPath: "/Applications/Lemon Paperplane.app")
+        guard old.standardizedFileURL != me.standardizedFileURL else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 8) {
+            guard FileManager.default.fileExists(atPath: old.path),
+                  Bundle(url: old)?.bundleIdentifier == Bundle.main.bundleIdentifier else { return }
+            try? FileManager.default.trashItem(at: old, resultingItemURL: nil)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

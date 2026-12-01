@@ -40,6 +40,9 @@ type Project struct {
 	LaunchAlias map[string]string `json:"launchAlias,omitempty"`
 	// RemoteLinks 是连接远程服务器时运行地址的打开方式（运行配置 id → 设置）；没有的按两种都显示
 	RemoteLinks map[string]RemoteLinks `json:"remoteLinks,omitempty"`
+	// Fetch 是运行配置「完成后取回」的服务器侧设置（运行配置 id → 取哪些文件、什么时候取）；
+	// 取回到客户端哪个文件夹存在各客户端本机（见 internal/fetch）
+	Fetch map[string]*FetchSpec `json:"fetch,omitempty"`
 	// DetectVersion 是识别模块时所用规则的版本；内核的规则升级后，旧版本识别的工程会在后台自动重新识别
 	DetectVersion int `json:"detectVersion,omitempty"`
 	// LastRun 是最近一次结束的运行（卡片「未运行 · 上次运行 3 小时前」用），内核重启后也还在
@@ -162,6 +165,7 @@ type ProjectSummary struct {
 	Launch            []string               `json:"launch,omitempty"`      // 「启动」面板里的运行配置 id（只含仍存在的）
 	LaunchAlias       map[string]string      `json:"launchAlias,omitempty"` // 启动项别名（运行配置 id → 别名）
 	RemoteLinks       map[string]RemoteLinks `json:"remoteLinks,omitempty"` // 远程时运行地址的打开方式（运行配置 id → 设置；缺省两种都要）
+	Fetch             map[string]string      `json:"fetch,omitempty"`       // 设了「完成后取回」的运行配置（id → when）
 	VCS               *VCSBrief              `json:"vcs,omitempty"`
 	Problems          int                    `json:"problems"`
 	ProblemSeverity   string                 `json:"problemSeverity,omitempty"`   // 最严重的：error | warning | info
@@ -178,6 +182,54 @@ type FacetBadge struct {
 	Icon     string `json:"icon,omitempty"` // 图标引用，见 docs/api.md「图标」
 	Category string `json:"category,omitempty"`
 	Plugin   string `json:"plugin"`
+}
+
+// FetchSpec：运行配置「完成后取回」里服务器这一侧的部分。
+type FetchSpec struct {
+	Rules []FetchRule `json:"rules"`
+	// When：success = 成功结束（退出码 0、不是用户停止）后自动取回（默认）；always = 每次结束后；manual = 只手动
+	When string `json:"when,omitempty"`
+}
+
+// FetchRule 是一条取回规则。
+type FetchRule struct {
+	// Path：服务器上的文件，相对工程根（也可以是绝对路径），/ 和 \ 都行；可含通配符 * ? [..] 与 **（任意层目录）。
+	// 以 ! 开头是排除（不含 / 时按文件名匹配，如 !*.pdb）。没有通配符时：是文件就取这个文件，是文件夹就取整个文件夹。
+	Path string `json:"path"`
+	// Into：放进这次取回文件夹里的子目录（相对，/ 分隔）；空 = 直接放在根上
+	Into string `json:"into,omitempty"`
+}
+
+// FetchWhen 取规范化后的 when。
+func (s *FetchSpec) FetchWhen() string {
+	switch s.When {
+	case "always", "manual":
+		return s.When
+	}
+	return "success"
+}
+
+// FetchJob 是一次取回（由客户端的本机内核执行：从服务器下载文件到本机文件夹）。
+type FetchJob struct {
+	ID         string     `json:"id"`
+	ServerID   string     `json:"serverId"`   // 服务器的 instanceId（本机就是本机内核的）
+	ServerName string     `json:"serverName"` // 显示用
+	ProjectID  string     `json:"projectId"`
+	ConfigID   string     `json:"configId"`
+	ConfigName string     `json:"configName"`
+	RunID      string     `json:"runId,omitempty"`
+	Trigger    string     `json:"trigger"` // auto（运行结束后自动）| manual
+	State      string     `json:"state"`   // running | succeeded | failed | cancelled | empty（一个文件都没匹配到）
+	Files      int        `json:"files"`
+	DoneFiles  int        `json:"doneFiles"`
+	Bytes      int64      `json:"bytes"`
+	DoneBytes  int64      `json:"doneBytes"`
+	Current    string     `json:"current,omitempty"`   // 正在下载的文件（取回文件夹里的相对位置）
+	Dir        string     `json:"dir,omitempty"`       // 这次的本机文件夹（完成后才有）
+	Unmatched  []string   `json:"unmatched,omitempty"` // 一个文件都没匹配到的规则
+	Error      string     `json:"error,omitempty"`
+	StartedAt  time.Time  `json:"startedAt"`
+	EndedAt    *time.Time `json:"endedAt,omitempty"`
 }
 
 // RemoteLinks：连接远程服务器时，运行地址经端口转发到本机打开（Forward）和/或用服务器地址直接打开（Direct）。
@@ -532,6 +584,7 @@ const (
 	EvVCS        = "vcs.changed"        // data: {projectId, root}
 	EvStats      = "stats"              // data: []RunBrief（每 2 秒，只含运行中的）
 	EvTerminals  = "terminals.changed"  // data: []Terminal（全部终端）
+	EvFetch      = "fetch.changed"      // data: FetchJob（本机内核执行的取回；经网关连远程时也会混进事件流）
 )
 
 // Terminal 是一个交互终端（伪终端里跑的登录 shell）。只在 daemon 内存里，daemon 退出即关闭。
@@ -582,4 +635,5 @@ type SystemInfo struct {
 	Home           string    `json:"home"`                   // 用户主目录（远程选择文件夹从这里开始）
 	PathSeparator  string    `json:"pathSeparator"`          // 路径分隔符：界面拼服务器路径时用它，不用本机的
 	APIVersion     int       `json:"apiVersion"`             // 远程协议版本
+	InstanceID     string    `json:"instanceId"`             // 这个内核（数据目录）的固定编号：客户端按它区分服务器（取回文件的本机设置）
 }

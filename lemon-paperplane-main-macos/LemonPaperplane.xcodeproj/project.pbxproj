@@ -11,7 +11,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		0A0000000000000000000004 /* Lemon Paperplane.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Lemon Paperplane.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		0A0000000000000000000004 /* LemonPaperplane.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "LemonPaperplane.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A0000000000000000000015 /* LemonPaperplane-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "LemonPaperplane-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -60,7 +60,7 @@
 		0A0000000000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				0A0000000000000000000004 /* Lemon Paperplane.app */,
+				0A0000000000000000000004 /* LemonPaperplane.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -89,7 +89,7 @@
 				0A000000000000000000000D /* PaperplaneKit */,
 			);
 			productName = LemonPaperplane;
-			productReference = 0A0000000000000000000004 /* Lemon Paperplane.app */;
+			productReference = 0A0000000000000000000004 /* LemonPaperplane.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -281,7 +281,7 @@
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "LemonPaperplane-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Lemon Paperplane";
+				INFOPLIST_KEY_CFBundleDisplayName = "LemonPaperplane";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Lemon IT";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -292,7 +292,7 @@
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.lemonit.paperplane;
 				PRODUCT_MODULE_NAME = LemonPaperplane;
-				PRODUCT_NAME = "Lemon Paperplane";
+				PRODUCT_NAME = "LemonPaperplane";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_STRICT_CONCURRENCY = minimal;
 				SWIFT_VERSION = 5.0;
@@ -312,7 +312,7 @@
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "LemonPaperplane-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Lemon Paperplane";
+				INFOPLIST_KEY_CFBundleDisplayName = "LemonPaperplane";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Lemon IT";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -323,7 +323,7 @@
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.lemonit.paperplane;
 				PRODUCT_MODULE_NAME = LemonPaperplane;
-				PRODUCT_NAME = "Lemon Paperplane";
+				PRODUCT_NAME = "LemonPaperplane";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_STRICT_CONCURRENCY = minimal;
 				SWIFT_VERSION = 5.0;

@@ -152,6 +152,8 @@ public sealed class AppModel : PPObservable
         if (gen != _connectGen) return;
         _localApi = local;
         LocalInfo = localInfo;
+        // 设了「完成后取回」的其他已保存服务器交给本机内核盯着（docs/remote.md 7.3）
+        FetchStore.Shared.WatchSaved(local);
         if (_server is { } s)
         {
             _ = LoadLocalSettings(local);
@@ -379,6 +381,7 @@ public sealed class AppModel : PPObservable
             if (gen != _connectGen || IsRemote) return;
             _localApi = r.Client;
             LocalInfo = r.Info;
+            FetchStore.Shared.WatchSaved(r.Client);
             if (_api == null || r.Client.BaseUrl != _api.BaseUrl || r.Client.Token != _api.Token)
             {
                 _api = r.Client;
@@ -471,6 +474,7 @@ public sealed class AppModel : PPObservable
             if (gen != _connectGen) return;
             _localApi = local;
             LocalInfo = li;
+            FetchStore.Shared.WatchSaved(local);
             _events?.Stop();
             _events = null;
             _gateways.Remove(s.Id);
@@ -497,6 +501,8 @@ public sealed class AppModel : PPObservable
         var tcs = Try(api.ToolchainsAsync());
         var prompts = Try(api.PendingPromptsAsync());
         var terms = Try(api.TerminalListAsync());
+        // 取回到这台电脑的记录（进行中的与历史；历史不再提示）
+        var fetches = FetchStore.Shared.Load(api);
 
         if (await ps is { } p) Data.SetProjects(p);
         if (await ws is { } w) Data.ApplyWorkspaces(w);
@@ -509,6 +515,7 @@ public sealed class AppModel : PPObservable
         if (await tcs is { } tc) Data.Toolchains = tc;
         if (await prompts is { } pr) foreach (var x in pr) PromptPresenter.Present(x);
         if (await terms is { } tm) Terminals.List = tm;
+        await fetches;
         Data.Loaded = true;
         FixNavigation();
     }
@@ -667,6 +674,9 @@ public sealed class AppModel : PPObservable
                     break;
                 case EventType.Terminals:
                     Terminals.List = e.Decode<List<TerminalInfo>>();
+                    break;
+                case EventType.Fetch:
+                    FetchStore.Shared.Apply(e.Decode<FetchJob>());
                     break;
             }
         }

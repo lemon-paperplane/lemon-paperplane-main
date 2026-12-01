@@ -62,9 +62,9 @@ public class I18nTests
     public void EmbeddedLocalizerSwitches()
     {
         var l = Localizer.Embedded("zh-Hans");
-        Assert.Equal("柠檬纸飞机", l.T("app.name"));
+        Assert.Equal("LemonPaperplane", l.T("app.name"));
         l.SetLocale("en");
-        Assert.Equal("Lemon Paperplane", l.T("app.name"));
+        Assert.Equal("LemonPaperplane", l.T("app.name"));
         Assert.True(l.Has("common.ok"));
     }
 

@@ -52,7 +52,7 @@ func runServe(args []string) error {
 func printServeBanner(st remote.Status) {
 	w := os.Stderr
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "Lemon Paperplane server", Version)
+	fmt.Fprintln(w, "LemonPaperplane server", Version)
 	if st.Running {
 		fmt.Fprintln(w, "  listening:   ", st.Listen)
 	} else {

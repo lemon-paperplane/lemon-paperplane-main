@@ -1,5 +1,6 @@
 // 新建 / 编辑 / 复制运行配置（对应 Mac Features/Project/RunConfigDialog.swift）：选模块 → 选类型（runconfig.types）→ 按类型的 Options 渲染表单。
 // 名称、表单、环境变量的输入框跨重建复用；标了 live 的下拉选项在对话框打开期间每 4 秒刷新。
+// 「完成后取回」是独立的分组视图（RunConfigFetchSection），本机、远程都显示（内核不支持时隐藏）。
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,6 +42,8 @@ public sealed class RunConfigDialog : AsyncDialog
     private readonly RemoteLinks _initialLinks;
     private readonly State<bool> _linkForward;
     private readonly State<bool> _linkDirect;
+    /// <summary>完成后取回（docs/remote.md 7.5）；内核不支持（旧版本）时为 null。复制时规则和本机文件夹一起带过去。</summary>
+    private readonly RunConfigFetchSection? _fetch;
 
     private RunConfigDialog(string id, Project project, Mode mode, RunConfig? config) : base(id)
     {
@@ -60,6 +63,8 @@ public sealed class RunConfigDialog : AsyncDialog
         _initialLinks = config != null && project.RemoteLinks.TryGetValue(config.Id, out var l) ? l : new RemoteLinks();
         _linkForward = new State<bool>(_initialLinks.Forward);
         _linkDirect = new State<bool>(_initialLinks.Direct);
+        if (FetchStore.Supported)
+            _fetch = new RunConfigFetchSection(project, config?.Id, mode == Mode.Duplicate, () => _name.Value.Trim());
     }
 
     public static void PresentNew(Project project)
@@ -205,6 +210,13 @@ public sealed class RunConfigDialog : AsyncDialog
         var forward = _linkForward.Value;
         var direct = _linkDirect.Value;
         var linksChanged = forward != (mode == Mode.Edit ? _initialLinks.Forward : true) || direct != (mode == Mode.Edit ? _initialLinks.Direct : true);
+        var fetch = _fetch;
+        if (fetch?.Validate() is { } fetchError)
+        {
+            Error.Value = fetchError;
+            return;
+        }
+        var renamed = mode == Mode.Edit && source != null && source.Name != n;
         Run(async () =>
         {
             var api = _app.Client();
@@ -221,6 +233,7 @@ public sealed class RunConfigDialog : AsyncDialog
                 configId = c.Id;
             }
             if (remote && linksChanged) await api.SetRemoteLinksAsync(pid, configId, forward, direct);
+            if (fetch != null) await fetch.Save(api, configId, n, renamed);
             _app.Bus.RaiseProjectChanged(pid);
         });
     }
@@ -301,6 +314,12 @@ public sealed class RunConfigDialog : AsyncDialog
             var label = HStack(M.Xs, Text(L.T("runconfig.remoteLinks")), new PPInfoButton(L.T("runconfig.remoteLinks.info"))).W(M.FormLabelWidth).Shrink(false);
             col.Children.Add(new PPDivider(subtle: true));
             col.Children.Add(HStack(M.Md, label, HStack(M.Lg, forward, direct)));
+        }
+        if (_fetch != null)
+        {
+            col.Children.Add(new PPDivider(subtle: true));
+            Detach(_fetch);
+            col.Children.Add(_fetch);
         }
         if (ErrorAlert is { } alert) col.Children.Add(alert);
 

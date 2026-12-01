@@ -1,9 +1,9 @@
-# Lemon Paperplane — Windows
+# LemonPaperplane — Windows
 
-柠檬纸飞机的 Windows 界面：WPF + .NET Framework 4.8，和 macOS 版功能、布局、配色、图标、文案一致。内核与插件复用 Go 版本（`GOOS=windows` 交叉编译）。
+LemonPaperplane 的 Windows 界面：WPF + .NET Framework 4.8，和 macOS 版功能、布局、配色、图标、文案一致。内核与插件复用 Go 版本（`GOOS=windows` 交叉编译）。
 
 - 系统要求：Windows 10 1809+ / Windows 11（x64、ARM64）；.NET Framework 4.8（Windows 10 1903 起自带）；编辑窗口、终端需要 WebView2 运行时（Windows 11 自带，缺少时界面里给下载入口）。
-- 安装：装到当前用户（`%LOCALAPPDATA%\Programs\Lemon Paperplane`），不需要管理员权限；数据在 `%APPDATA%\LemonPaperplane`。关闭主窗口收到托盘，服务继续运行；托盘菜单「退出并停止全部服务」才全部停止。
+- 安装：装到当前用户（`%LOCALAPPDATA%\Programs\LemonPaperplane`），不需要管理员权限；数据在 `%APPDATA%\LemonPaperplane`。关闭主窗口收到托盘，服务继续运行；托盘菜单「退出并停止全部服务」才全部停止。
 
 ## 目录
 

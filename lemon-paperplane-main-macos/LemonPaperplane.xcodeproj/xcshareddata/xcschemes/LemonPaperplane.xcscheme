@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "0A0000000000000000000007"
-               BuildableName = "Lemon Paperplane.app"
+               BuildableName = "LemonPaperplane.app"
                BlueprintName = "LemonPaperplane"
                ReferencedContainer = "container:LemonPaperplane.xcodeproj">
             </BuildableReference>
@@ -43,7 +43,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "0A0000000000000000000007"
-            BuildableName = "Lemon Paperplane.app"
+            BuildableName = "LemonPaperplane.app"
             BlueprintName = "LemonPaperplane"
             ReferencedContainer = "container:LemonPaperplane.xcodeproj">
          </BuildableReference>
@@ -60,7 +60,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "0A0000000000000000000007"
-            BuildableName = "Lemon Paperplane.app"
+            BuildableName = "LemonPaperplane.app"
             BlueprintName = "LemonPaperplane"
             ReferencedContainer = "container:LemonPaperplane.xcodeproj">
          </BuildableReference>

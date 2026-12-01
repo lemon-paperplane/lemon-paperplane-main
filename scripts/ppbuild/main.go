@@ -1,4 +1,4 @@
-// ppbuild：柠檬纸飞机的构建工具，只用标准库，Mac / Windows / Linux 上都能直接 go run。
+// ppbuild：LemonPaperplane 的构建工具，只用标准库，Mac / Windows / Linux 上都能直接 go run。
 //
 //	plugins        编译内置插件多入口程序并整理插件目录（scripts/build-plugins.sh 调用）
 //	store          为插件商店打各平台安装包与索引（scripts/build-store.sh 调用）

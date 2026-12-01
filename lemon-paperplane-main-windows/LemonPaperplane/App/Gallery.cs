@@ -236,7 +236,7 @@ public static class Gallery
             Section("Typo",
                 new[] { Typo.Caption, Typo.Small, Typo.Body, Typo.BodyStrong, Typo.Label, Typo.Title, Typo.Heading, Typo.Display, Typo.Stat, Typo.Mono, Typo.MonoSmall }
                     .Select(t => Row(t.Name, UI.Text($"{t.Size:0}/{t.Weight.ToOpenTypeWeight()}/{t.LineHeight:0}", Typo.MonoSmall, ColorToken.TextTertiary).W(70),
-                        UI.Text(L.T("app.name") + " Lemon Paperplane 0123456789 ~/Code/vrtalk", t)))),
+                        UI.Text(L.T("app.name") + " LemonPaperplane 0123456789 ~/Code/vrtalk", t)))),
             Section("PPKeyValueList · PPAlert",
                 new PPKeyValueList(new[]
                 {

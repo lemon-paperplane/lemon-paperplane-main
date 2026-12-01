@@ -39,7 +39,7 @@ foreach ($a in $archs) {
     $goarch = if ($a -eq "x64") { "amd64" } else { "arm64" }
     $rt = Join-Path $RuntimeRoot $goarch
     if (-not (Test-Path "$rt\paperplane.exe")) { throw "没有 $a 的内核：$rt\paperplane.exe" }
-    $stage = Join-Path $dist "stage-$a\Lemon Paperplane"
+    $stage = Join-Path $dist "stage-$a\LemonPaperplane"
     Write-Host "==> 整理 $a → $stage"
     Remove-Item -Recurse -Force (Split-Path $stage) -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force $stage | Out-Null
@@ -61,7 +61,7 @@ foreach ($a in $archs) {
 
     $zip = Join-Path $dist "LemonPaperplane-$Version-windows-$a.zip"
     Remove-Item $zip -ErrorAction SilentlyContinue
-    # 解压后是一个「Lemon Paperplane」文件夹
+    # 解压后是一个「LemonPaperplane」文件夹
     Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
     Write-Host ("    zip {0:N1} MB" -f ((Get-Item $zip).Length / 1MB))
 

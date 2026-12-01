@@ -1,4 +1,4 @@
-# Lemon Paperplane / 柠檬纸飞机
+# LemonPaperplane
 
 没有编辑器的工程管理器。把 IntelliJ IDEA / WebStorm / PyCharm / GoLand 里「导入即识别、自动装依赖和工具链、一键运行、看日志、报错一键修复、Git 管理」做成一个轻量的原生工具；所有功能同时提供 HTTP API、MCP 工具和命令行，AI 可以直接驱动。
 
@@ -78,5 +78,5 @@ PAPERPLANE_DEV_PLUGINS=.. ./bin/paperplane daemon
 ## 接入 AI（MCP）
 
 ```bash
-claude mcp add paperplane -- "/Applications/Lemon Paperplane.app/Contents/MacOS/paperplane" mcp
+claude mcp add paperplane -- "/Applications/LemonPaperplane.app/Contents/MacOS/paperplane" mcp
 ```

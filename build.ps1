@@ -1,5 +1,5 @@
 ﻿<#
-柠檬纸飞机 Windows 一键构建：在任何一台 Windows 10/11 上（包括全新的）执行，缺什么自动准备，产出安装包和免安装 zip。
+LemonPaperplane Windows 一键构建：在任何一台 Windows 10/11 上（包括全新的）执行，缺什么自动准备，产出安装包和免安装 zip。
 
   build.cmd [-Version 0.1.0] [-Arch all|x64|arm64]
   build.cmd -LinuxHeadless        改为构建 Linux 无头版（单个可执行文件，10 个架构）→ dist\linux-headless\
@@ -349,7 +349,7 @@ if (-not $Version) {
     $Version = if ($m) { $m.Matches[0].Groups[1].Value.Trim('"') } else { "0.1.0" }
 }
 New-Item -ItemType Directory -Force $Cache | Out-Null
-Say "柠檬纸飞机 $Version · Windows 构建（工具缓存：$Cache）"
+Say "LemonPaperplane $Version · Windows 构建（工具缓存：$Cache）"
 
 # 从别的电脑拷来 / 从网上下载的文件带「来自网络」标记，清掉（脚本、程序集）
 $srcDirs = @($Main) + @(Get-ChildItem -Directory (Split-Path $Main) -Filter "lemon-paperplane-plugin-*" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })

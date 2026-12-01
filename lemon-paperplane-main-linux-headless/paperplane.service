@@ -1,7 +1,7 @@
-# 柠檬纸飞机服务器（Linux 无头版）systemd 单元。
+# LemonPaperplane 服务器（Linux 无头版）systemd 单元。
 # 安装：见 README.md「开机自动运行」。把 User= 换成实际使用的普通用户（工程、工具链都在这个用户下）。
 [Unit]
-Description=Lemon Paperplane server
+Description=LemonPaperplane server
 After=network-online.target
 Wants=network-online.target
 

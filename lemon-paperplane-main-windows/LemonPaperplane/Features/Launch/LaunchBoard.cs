@@ -213,10 +213,12 @@ public sealed class LaunchBoardPage : PPView
         var rows = VStack(0);
         rows.Align = CrossAlign.Stretch;
         bool showModule = g.Items.Select(c => c.ModuleId).Distinct().Count() > 1;
+        // 组里有设了取回的启动项时，每行都留出取回按钮的位置（各列对齐）
+        bool fetchColumn = FetchStore.Supported && g.Items.Any(c => p.HasFetch(c.Id));
         for (int i = 0; i < g.Items.Count; i++)
         {
             if (i > 0) rows.Children.Add(new PPDivider(subtle: true).Margins(M.Lg, 0, 0, 0));
-            rows.Children.Add(ItemRow(p, g.Items[i], showModule || g.Items[i].ModuleName.Length > 0));
+            rows.Children.Add(ItemRow(p, g.Items[i], showModule || g.Items[i].ModuleName.Length > 0, fetchColumn));
         }
         rows.Margin = new Thickness(0, M.Xxs, 0, M.Xxs);
         col.Children.Add(rows);
@@ -225,7 +227,7 @@ public sealed class LaunchBoardPage : PPView
 
     // MARK: 行
 
-    private UIElement ItemRow(ProjectSummary project, ConfigBrief config, bool showModule)
+    private UIElement ItemRow(ProjectSummary project, ConfigBrief config, bool showModule, bool fetchColumn)
     {
         var runs = _app.Runs;
         var nav = _app.Nav;
@@ -274,6 +276,10 @@ public sealed class LaunchBoardPage : PPView
             acts.Children.Add(new PPIconButton("play", L.T("action.run"), () => Actions.Run(pid, cid), size: M.IconButtonSmall, iconSize: M.IconSmall, tint: ColorToken.Success)
                 .Id("launch.run." + cid));
         }
+        // 完成后取回：设了取回规则的显示取回按钮（正在取回时是进度，点击取消）
+        var hasFetch = FetchStore.Supported && project.HasFetch(cid);
+        if (hasFetch) acts.Children.Add(new FetchButton(pid, cid, config.Name));
+        else if (fetchColumn) acts.Children.Add(Gap(M.IconButtonSmall));
         acts.Children.Add(new PPIconButton("terminal", L.T("launch.logs"), () => nav.OpenRunConsole(pid, cid), size: M.IconButtonSmall, iconSize: M.IconSmall).Id("launch.logs." + cid));
         acts.Children.Add(edit);
         acts.Children.Add(remove);
@@ -298,6 +304,20 @@ public sealed class LaunchBoardPage : PPView
             else e.Add(MenuEntry.Item(L.T("action.run"), () => Actions.Run(pid, cid), icon: "play"));
             e.Add(MenuEntry.Item(L.T("launch.logs"), () => nav.OpenRunConsole(pid, cid), icon: "terminal"));
             e.Add(MenuEntry.Item(L.T("launch.alias.set"), () => EditAlias(project, config, alias), icon: "pencil"));
+            if (FetchStore.Supported)
+            {
+                // 完成后取回：立即取回 / 打开最近一次取回的文件夹（设了规则时）、取回设置（打开运行配置对话框）
+                e.Add(MenuEntry.Divider);
+                if (hasFetch)
+                {
+                    var running = FetchStore.Shared.Active(pid, cid);
+                    if (running != null) e.Add(MenuEntry.Item(L.T("launch.fetch.cancel"), () => Actions.FetchCancel(running.Id), icon: "circle-x"));
+                    else e.Add(MenuEntry.Item(L.T("launch.fetch.now"), () => Actions.FetchNow(pid, cid, config.Name), icon: "download"));
+                    var lastDir = FetchStore.Shared.LastSucceeded(pid, cid)?.Dir;
+                    e.Add(MenuEntry.Item(L.T("launch.fetch.openLast"), () => { if (lastDir != null) Actions.RevealLocalFolder(lastDir); }, icon: "folder-open", disabled: lastDir == null));
+                }
+                e.Add(MenuEntry.Item(L.T("launch.fetch.settings"), () => Actions.FetchSettings(pid, cid), icon: "settings"));
+            }
             e.Add(MenuEntry.Divider);
             e.Add(MenuEntry.Item(L.T("launch.remove"), () => Actions.SetLaunch(pid, new[] { cid }, false), icon: "x"));
             return e;

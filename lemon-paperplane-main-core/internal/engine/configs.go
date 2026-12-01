@@ -156,6 +156,9 @@ func (e *Engine) DeleteRunConfig(projectID, configID string) error {
 				if c.ID == configID {
 					m.RunConfigs = append(m.RunConfigs[:i], m.RunConfigs[i+1:]...)
 					p.Launch = removeIDs(p.Launch, []string{configID})
+					delete(p.LaunchAlias, configID)
+					delete(p.RemoteLinks, configID)
+					delete(p.Fetch, configID)
 					if p.DefaultConfigID == configID {
 						p.DefaultConfigID = ""
 						e.fixDefaultConfig(p)

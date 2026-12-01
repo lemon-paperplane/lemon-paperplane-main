@@ -87,7 +87,7 @@ func loadOrCreateCert(dir string, cfg *Config, hostname string, create bool) (*t
 	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
 	tpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "Lemon Paperplane " + hostname, Organization: []string{"Lemon Paperplane"}},
+		Subject:               pkix.Name{CommonName: "LemonPaperplane " + hostname, Organization: []string{"LemonPaperplane"}},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().AddDate(10, 0, 0),
 		KeyUsage:              x509.KeyUsageDigitalSignature,

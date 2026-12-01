@@ -1,6 +1,6 @@
-# Lemon Paperplane — Linux 无头版
+# LemonPaperplane — Linux 无头版
 
-没有界面的柠檬纸飞机服务器：**一个可执行文件**（内核 + 全部内置插件），拷到 Linux 机器上运行，就能在 Mac / Windows 客户端里通过「添加服务器」远程管理这台机器上的工程、运行、终端、文件、插件和设置。设计见 [docs/remote.md](../docs/remote.md)。
+没有界面的 LemonPaperplane 服务器：**一个可执行文件**（内核 + 全部内置插件），拷到 Linux 机器上运行，就能在 Mac / Windows 客户端里通过「添加服务器」远程管理这台机器上的工程、运行、终端、文件、插件和设置。设计见 [docs/remote.md](../docs/remote.md)。
 
 - 纯 Go 静态编译，不依赖 glibc，任何发行版都能跑（含 Alpine、容器镜像、树莓派）。
 - 插件仍是独立进程（内核以 `paperplane __plugin <id>` 启动自己），插件的静态文件嵌在可执行文件里，第一次启动解到数据目录。

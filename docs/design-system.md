@@ -1,6 +1,6 @@
 # 设计规范（三端共用）
 
-Lemon Paperplane 的 Mac（SwiftUI/AppKit）、Windows（WPF）、Linux（GTK）界面**长得一样**：同一套颜色、字号、间距、圆角、控件样式、图标和文案。风格参考 IntelliJ 新 UI（Islands）：紧凑、中性灰、蓝色强调色、16px 线性图标。
+LemonPaperplane 的 Mac（SwiftUI/AppKit）、Windows（WPF）、Linux（GTK）界面**长得一样**：同一套颜色、字号、间距、圆角、控件样式、图标和文案。风格参考 IntelliJ 新 UI（Islands）：紧凑、中性灰、蓝色强调色、16px 线性图标。
 
 - 设计变量：`shared/design-tokens.json`（亮 / 暗两套颜色 + 字号、间距、圆角、尺寸、图标线宽、阴影、动效）。**三端运行时读取这份文件**，不要在代码里写死颜色。
 - 图标：`shared/icons/*.svg`（Lucide，ISC 许可）；插件图标经 API 取。
@@ -296,7 +296,7 @@ Mac 实现都在 `LemonPaperplane/Components/`、`Design/`、`Renderers/`；Wind
 - 全部界面文案在 `shared/i18n/<locale>.json`，key 按区域分组（`common.*`、`project.*`、`settings.*`…）。本期 `zh-Hans`、`en` 两份，**key 集合必须一致、占位符一致**（Mac 单元测试会检查）。
 - 设置里 `locale = system | zh-Hans | en`，切换即时生效；`system` 时中文系统用 `zh-Hans`，其余用 `en`。daemon 按同一设置本地化插件文案与错误信息。
 - 文案风格：动词开头的按钮（「运行」「安装依赖」）；标题用名词；不写「点击这里…」「该功能可以…」；错误说结果不说过程；中文用全角标点，英文按钮首字母大写（Title Case）。
-- App 显示名：英文 Lemon Paperplane，中文 柠檬纸飞机（Mac 用 `InfoPlist.strings`）。
+- App 显示名：中英文都是 LemonPaperplane（不翻译、不带空格；Mac 的 `InfoPlist.strings` 两种语言都写这个名字）。
 
 ---
 

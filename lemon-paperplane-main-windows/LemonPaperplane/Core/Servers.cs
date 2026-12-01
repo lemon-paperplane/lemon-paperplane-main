@@ -140,7 +140,7 @@ public sealed class ServerStore : PPObservable
             _memorySecrets[id] = token;
             return;
         }
-        CredentialStore.Write(CredentialPrefix + id, token, comment: "Lemon Paperplane · " + name);
+        CredentialStore.Write(CredentialPrefix + id, token, comment: "LemonPaperplane · " + name);
         _memorySecrets.Remove(id);
     }
 

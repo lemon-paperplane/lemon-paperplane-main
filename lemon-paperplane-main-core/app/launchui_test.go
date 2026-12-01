@@ -11,12 +11,12 @@ func TestUIExecutable(t *testing.T) {
 	dir := t.TempDir()
 	switch runtime.GOOS {
 	case "darwin":
-		macos := filepath.Join(dir, "Lemon Paperplane.app", "Contents", "MacOS")
+		macos := filepath.Join(dir, "LemonPaperplane.app", "Contents", "MacOS")
 		_ = os.MkdirAll(macos, 0o755)
-		for _, n := range []string{"paperplane", "paperplane-plugins", "Lemon Paperplane"} {
+		for _, n := range []string{"paperplane", "paperplane-plugins", "LemonPaperplane"} {
 			_ = os.WriteFile(filepath.Join(macos, n), nil, 0o755)
 		}
-		if got := uiExecutable(filepath.Join(macos, "paperplane")); got != filepath.Join(macos, "Lemon Paperplane") {
+		if got := uiExecutable(filepath.Join(macos, "paperplane")); got != filepath.Join(macos, "LemonPaperplane") {
 			t.Fatalf("ui: %q", got)
 		}
 		// 开发时 go build 出来的内核旁边没有界面

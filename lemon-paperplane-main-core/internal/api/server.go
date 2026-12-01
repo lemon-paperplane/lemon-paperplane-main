@@ -100,6 +100,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("/api/v1/events", s.handleEvents)
 	mux.HandleFunc("/api/v1/consoles/", s.handleConsole)
 	mux.HandleFunc("/api/v1/terminals/", s.handleTerminal)
+	mux.HandleFunc("/api/v1/files/raw", s.handleFileRaw)
 	mux.HandleFunc("/api/v1/plugins/", s.handlePluginFile)
 	mux.HandleFunc("/plugins/", s.handlePluginFile)
 	mux.HandleFunc("/mcp", s.handleMCP)
@@ -243,6 +244,29 @@ func (s *Server) handleCall(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"result": res})
+}
+
+// CallHandler 是 /api/v1/call/<名称> 的处理（网关用它在本机处理「这台电脑上」的取回操作）。
+func (s *Server) CallHandler() http.Handler { return http.HandlerFunc(s.handleCall) }
+
+// handleFileRaw：GET /api/v1/files/raw?projectId=…&path=… 流式下载一个文件（取回用；支持 Range 断点）。
+// path 用 fetch.match 给的：工程内是相对工程根的路径，工程外是绝对路径。
+func (s *Server) handleFileRaw(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeErr(w, http.StatusMethodNotAllowed, "bad_request", "GET only")
+		return
+	}
+	q := r.URL.Query()
+	f, st, err := s.E.OpenFetchFile(q.Get("projectId"), q.Get("path"))
+	if err != nil {
+		code, c, msg := ErrorInfo(err)
+		writeErr(w, code, c, msg)
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeContent(w, r, st.Name(), st.ModTime(), f)
 }
 
 func (s *Server) handleOps(w http.ResponseWriter, r *http.Request) {

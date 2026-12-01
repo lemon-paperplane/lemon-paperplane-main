@@ -34,6 +34,7 @@ final class AppModel: ObservableObject {
     let dialogs = DialogStore()
     let toasts = ToastStore()
     let bus = EventBus()
+    let fetches = FetchStore()
 
     private let daemon = DaemonManager(appBundleURL: Bundle.main.bundleURL)
     private let events = EventStream()
@@ -69,6 +70,7 @@ final class AppModel: ObservableObject {
                 if info.plugins == 0 {
                     toasts.show("danger", tr("app.noPlugins"), message: info.executable)
                 }
+                Task { await FetchActions.watchSavedServers(local: client) }
                 await activateCurrent()
             } catch {
                 connection = .failed(error.localizedDescription)
@@ -118,6 +120,7 @@ final class AppModel: ObservableObject {
         dialogs.dismissAll()
         data.reset()
         runs.reset()
+        fetches.reset(serverId: "")
         terminals.reset()
         ResourceStore.shared.reset()
         IconStore.shared.clearPluginIcons()
@@ -139,6 +142,7 @@ final class AppModel: ObservableObject {
         servers.phase = .ready
         servers.gatewayId = nil
         use(local, info: localInfo)
+        fetches.reset(serverId: localInfo?.instanceId ?? "")
         connection = .connected
         startEvents(local)
         await refreshAll()
@@ -163,6 +167,7 @@ final class AppModel: ObservableObject {
             servers.gatewayId = gw.id
             let client = APIClient(baseURL: gw.baseURL, token: gw.token)
             use(client, info: gw.info)
+            fetches.reset(serverId: FetchNaming.serverId(instanceId: gw.info?.instanceId ?? "", url: s.url, fingerprint: s.fingerprint))
             if let i = gw.info { servers.updateInfo(s.id, os: i.os, hostname: i.hostname) }
             servers.phase = .ready
             connection = .connected
@@ -247,7 +252,9 @@ final class AppModel: ObservableObject {
                 localAPI = client
                 localInfo = info
                 use(client, info: info)
+                fetches.reset(serverId: info.instanceId)
                 startEvents(client)
+                Task { await FetchActions.watchSavedServers(local: client) }
             }
         }
     }
@@ -260,7 +267,10 @@ final class AppModel: ObservableObject {
             // 本机内核正常
         } else if let (client, info) = try? await daemon.connect(locale: L10n.shared.systemLocale) {
             localRestarted = client.baseURL != localAPI?.baseURL || client.token != localAPI?.token
-            if localRestarted { openedGatewayId = nil }
+            if localRestarted {
+                openedGatewayId = nil
+                Task { await FetchActions.watchSavedServers(local: client) }
+            }
             localAPI = client
             localInfo = info
         } else {
@@ -313,8 +323,9 @@ final class AppModel: ObservableObject {
         async let tcs = try? api.toolchains()
         async let prompts = try? api.pendingPrompts()
         async let terms = try? api.terminalList()
+        async let fj = try? api.fetchJobs(limit: 200)
 
-        let r = await (ws, ps, rs, ts, st, cs, pl, kinds, tcs, prompts, terms)
+        let r = await (ws, ps, rs, ts, st, cs, pl, kinds, tcs, prompts, terms, fj)
         // 等结果期间换了服务器：这批数据属于上一台，丢弃
         guard gen == generation, api === self.api else { return }
         if let ws = r.0 { data.applyWorkspaces(ws) }
@@ -328,6 +339,7 @@ final class AppModel: ObservableObject {
         if let t = r.8 { data.toolchains = t }
         if let prompts = r.9 { for p in prompts { PromptPresenter.present(p) } }
         if let terms = r.10 { terminals.list = terms }
+        if let fj = r.11 { fetches.load(fj) }
         data.loaded = true
         fixNavigation()
     }
@@ -436,6 +448,8 @@ final class AppModel: ObservableObject {
             if let briefs = try? e.decode([RunBrief].self) { applyStats(briefs) }
         case EventType.terminals:
             if let list = try? e.decode([TerminalInfo].self) { terminals.list = list }
+        case EventType.fetch:
+            if let j = try? e.decode(FetchJob.self) { fetches.apply(j) }
         default:
             break
         }

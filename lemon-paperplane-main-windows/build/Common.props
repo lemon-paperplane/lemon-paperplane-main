@@ -42,8 +42,8 @@
       <PaperplaneAssemblyAttribute Include="System.Reflection.AssemblyVersionAttribute"><_Parameter1>$(PaperplaneNumericVersion)</_Parameter1></PaperplaneAssemblyAttribute>
       <PaperplaneAssemblyAttribute Include="System.Reflection.AssemblyFileVersionAttribute"><_Parameter1>$(PaperplaneNumericVersion)</_Parameter1></PaperplaneAssemblyAttribute>
       <PaperplaneAssemblyAttribute Include="System.Reflection.AssemblyInformationalVersionAttribute"><_Parameter1>$(PaperplaneVersion)</_Parameter1></PaperplaneAssemblyAttribute>
-      <PaperplaneAssemblyAttribute Include="System.Reflection.AssemblyProductAttribute"><_Parameter1>Lemon Paperplane</_Parameter1></PaperplaneAssemblyAttribute>
-      <PaperplaneAssemblyAttribute Include="System.Reflection.AssemblyTitleAttribute"><_Parameter1>Lemon Paperplane</_Parameter1></PaperplaneAssemblyAttribute>
+      <PaperplaneAssemblyAttribute Include="System.Reflection.AssemblyProductAttribute"><_Parameter1>LemonPaperplane</_Parameter1></PaperplaneAssemblyAttribute>
+      <PaperplaneAssemblyAttribute Include="System.Reflection.AssemblyTitleAttribute"><_Parameter1>LemonPaperplane</_Parameter1></PaperplaneAssemblyAttribute>
       <PaperplaneAssemblyAttribute Include="System.Reflection.AssemblyCompanyAttribute"><_Parameter1>LemonIT</_Parameter1></PaperplaneAssemblyAttribute>
       <PaperplaneAssemblyAttribute Include="System.Reflection.AssemblyCopyrightAttribute"><_Parameter1>Copyright (c) 2026 LemonITCN</_Parameter1></PaperplaneAssemblyAttribute>
     </ItemGroup>

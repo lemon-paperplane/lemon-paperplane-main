@@ -2,7 +2,7 @@
   "name": "lemon-paperplane-main-editor",
   "version": "0.1.0",
   "private": true,
-  "description": "Lemon Paperplane 文件编辑器网页（CodeMirror 6）",
+  "description": "LemonPaperplane 文件编辑器网页（CodeMirror 6）",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",

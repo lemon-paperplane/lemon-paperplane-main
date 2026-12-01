@@ -3,6 +3,7 @@
 package ops
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"unsafe"
@@ -54,4 +55,55 @@ func broadcastEnvChange() {
 	var result uintptr
 	_, _, _ = windows.NewLazySystemDLL("user32.dll").NewProc("SendMessageTimeoutW").Call(
 		hwndBroadcast, wmSettingChange, 0, uintptr(unsafe.Pointer(env)), smtoAbortIfHung, 3000, uintptr(unsafe.Pointer(&result)))
+}
+
+// repairCLIPathWindows：用户 PATH 里改名前的安装目录（…\Lemon Paperplane，已被新安装包删掉）换成当前安装目录。
+func repairCLIPathWindows(exe string) []string {
+	dir := filepath.Dir(exe)
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Environment`, registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		return nil
+	}
+	defer k.Close()
+	cur, typ, err := k.GetStringValue("Path")
+	if err != nil {
+		return nil
+	}
+	parts := strings.Split(cur, ";")
+	has := false
+	for _, p := range parts {
+		if strings.EqualFold(strings.TrimRight(strings.TrimSpace(p), `\`), strings.TrimRight(dir, `\`)) {
+			has = true
+		}
+	}
+	changed := false
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		t := strings.TrimRight(strings.TrimSpace(p), `\`)
+		if t != "" && strings.EqualFold(filepath.Base(t), oldInstallName) {
+			if st, err := os.Stat(t); err != nil || !st.IsDir() {
+				changed = true
+				if !has {
+					out = append(out, dir)
+					has = true
+				}
+				continue
+			}
+		}
+		out = append(out, p)
+	}
+	if !changed {
+		return nil
+	}
+	next := strings.Join(out, ";")
+	if typ == registry.SZ {
+		err = k.SetStringValue("Path", next)
+	} else {
+		err = k.SetExpandStringValue("Path", next)
+	}
+	if err != nil {
+		return nil
+	}
+	broadcastEnvChange()
+	return []string{dir}
 }

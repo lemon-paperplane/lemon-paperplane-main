@@ -83,6 +83,9 @@ type Engine struct {
 	terms     map[string]*termState
 	termOrder []string
 
+	instanceOnce sync.Once
+	instanceID   string
+
 	tcMu    sync.Mutex
 	tcCache map[string][]sdk.Toolchain
 	tcAt    map[string]time.Time
