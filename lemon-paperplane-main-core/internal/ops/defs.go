@@ -33,9 +33,13 @@ func (r *Registry) registerAll() {
 	e := r.e
 
 	// ---------------------------------------------------------------- 系统
-	def(r, "system.info", "System info", "Return daemon version, data directory, API/MCP addresses, memory usage and plugin process count.", "r",
+	def(r, "system.info", "System info", "Return daemon version, data directory, API/MCP addresses, memory usage and plugin process count. On macOS loginSession.alive=false means the login session the daemon was started in has ended (the user logged out or in again): programs it starts cannot resolve host names, so clients should start a fresh daemon.", "r",
 		func(ctx context.Context, _ *empty) (any, error) {
-			return e.SystemInfo(r.Extras.PID, i18n.Locale(), r.Extras.MCPURL), nil
+			info := e.SystemInfo(r.Extras.PID, i18n.Locale(), r.Extras.MCPURL)
+			if r.Extras.Session != nil {
+				info.LoginSession = r.Extras.Session.Current()
+			}
+			return info, nil
 		})
 	def(r, "system.shutdown", "Shutdown daemon", "Stop the daemon. stopRuns=true also stops every running project.", "di",
 		func(ctx context.Context, in *struct {

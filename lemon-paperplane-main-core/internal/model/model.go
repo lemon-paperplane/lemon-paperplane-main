@@ -641,4 +641,13 @@ type SystemInfo struct {
 	PathSeparator  string    `json:"pathSeparator"`          // 路径分隔符：界面拼服务器路径时用它，不用本机的
 	APIVersion     int       `json:"apiVersion"`             // 远程协议版本
 	InstanceID     string    `json:"instanceId"`             // 这个内核（数据目录）的固定编号：客户端按它区分服务器（取回文件的本机设置）
+	// 内核所在的登录会话（只有 macOS 有）。alive=false：用户注销或重新登录过，这个内核和它起的程序都连不上系统服务
+	// （域名解析立即失败），客户端应换一个新内核。
+	LoginSession *LoginSession `json:"loginSession,omitempty"`
+}
+
+// LoginSession 是内核进程所在的登录会话（macOS 的 launchd 引导命名空间）。
+type LoginSession struct {
+	Manager string `json:"manager,omitempty"` // Aqua（图形界面）/ Background（SSH 等）/ System
+	Alive   bool   `json:"alive"`
 }

@@ -42,6 +42,7 @@ import (
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/paths"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/proc"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/remote"
+	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/session"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/update"
 )
 
@@ -200,12 +201,17 @@ func runDaemonOpts(args []string, dopt daemonOpts) error {
 			return fmt.Errorf("已有后台服务在运行（pid %d，数据目录 %s），先执行 paperplane shutdown", rt.PID, layout.Root)
 		}
 		other := filepath.Clean(rt.Executable) != filepath.Clean(exe) || rt.Version != Version
-		if !*replace || !other {
+		stale := *replace && !other && staleSession(rt)
+		if !*replace || !(other || stale) {
 			fmt.Printf("daemon already running (pid %d, port %d)\n", rt.PID, rt.Port)
 			return nil
 		}
-		// 替换别处安装（或旧版本）的 daemon：先让它停掉运行中的工程并退出
-		fmt.Printf("replacing daemon %s (pid %d)\n", rt.Executable, rt.PID)
+		// 替换别处安装（或旧版本）的 daemon，或登录会话已结束的 daemon：先让它停掉运行中的工程并退出
+		if stale {
+			fmt.Printf("replacing daemon pid %d: the login session it was started in has ended\n", rt.PID)
+		} else {
+			fmt.Printf("replacing daemon %s (pid %d)\n", rt.Executable, rt.PID)
+		}
 		c := &client{rt: rt, hc: &http.Client{Timeout: 15 * time.Second}}
 		_ = c.call("system.shutdown", map[string]bool{"stopRuns": true}, nil)
 		for i := 0; i < 150 && proc.Alive(rt.PID); i++ {
@@ -306,7 +312,8 @@ func runDaemonOpts(args []string, dopt daemonOpts) error {
 		Shutdown: func() { stop <- true },
 		Reexec:   func() { reexec = true; stop <- true },
 	})
-	reg.Extras = ops.Extras{PID: os.Getpid(), MCPURL: srv.Base() + "/mcp", Shutdown: func(stopRuns bool) { stop <- stopRuns }, Remote: rm, Gateway: gw, Fetch: fm, Update: um}
+	sess := session.NewMonitor()
+	reg.Extras = ops.Extras{PID: os.Getpid(), MCPURL: srv.Base() + "/mcp", Shutdown: func(stopRuns bool) { stop <- stopRuns }, Remote: rm, Gateway: gw, Fetch: fm, Update: um, Session: sess}
 	rt := api.Runtime{Port: srv.Port, Token: srv.Token, PID: os.Getpid(), Version: Version, Executable: exe}
 	if err := writeRuntime(layout, rt); err != nil {
 		return err
@@ -328,6 +335,8 @@ func runDaemonOpts(args []string, dopt daemonOpts) error {
 	if dopt.serve {
 		printServeBanner(rm.Status())
 	}
+	sessCtx, sessCancel := context.WithCancel(context.Background())
+	go watchSession(sessCtx, sess, dopt.serve, logger, stop)
 	// 内核在跑，菜单栏 / 托盘就要有图标：界面没开时以菜单栏模式拉起
 	go ensureUI(exe, dopt.serve, logger)
 	sig := make(chan os.Signal, 1)
@@ -338,6 +347,7 @@ func runDaemonOpts(args []string, dopt daemonOpts) error {
 	case stopRuns = <-stop:
 	}
 	logger.Printf("shutting down (stopRuns=%v)", stopRuns)
+	sessCancel()
 	um.Close()
 	fm.Close()
 	gw.CloseAll()
@@ -432,6 +442,41 @@ func readRuntime() (api.Runtime, error) {
 	return rt, err
 }
 
+// staleSession：运行中的内核报告它所在的登录会话已结束，而本进程的会话是好的（macOS 注销或重新登录后）。
+// 本进程自己也在已结束的会话里时（比如在那个内核起的终端里跑 paperplane）不算：换了也一样坏，还会把调用方自己停掉。
+func staleSession(rt api.Runtime) bool {
+	c := &client{rt: rt, hc: &http.Client{Timeout: 8 * time.Second}}
+	var info struct {
+		LoginSession *model.LoginSession `json:"loginSession"`
+	}
+	if c.call("system.info", nil, &info) != nil || info.LoginSession == nil || info.LoginSession.Alive {
+		return false
+	}
+	self, known := session.Probe()
+	return known && self.Alive
+}
+
+// watchSession（macOS）：内核所在的登录会话结束后（用户注销或重新登录过；脱离出来的内核不会跟着退出），
+// 它和它起的所有程序都连不上系统服务，域名解析立即报 no such host。这时退出，由新会话里的界面或命令行拉起新内核。
+// paperplane serve 是给服务器用的，不自己退出，只记日志。
+func watchSession(ctx context.Context, sess *session.Monitor, serve bool, logger *log.Logger, stop chan<- bool) {
+	if st := sess.Current(); st != nil && !st.Alive {
+		logger.Printf("WARNING: started outside a live login session (launchctl managername fails); programs started from here cannot resolve host names. Clients will replace this daemon.")
+		return
+	}
+	sess.Watch(ctx, 30*time.Second, func() {
+		if serve {
+			logger.Printf("WARNING: the login session this server was started in has ended (launchctl managername fails); programs it starts can no longer resolve host names. Start it from launchd or a live session.")
+			return
+		}
+		logger.Printf("the login session this daemon was started in has ended (logged out or in again): programs started from here can no longer resolve host names; shutting down so the next client starts a fresh daemon")
+		select {
+		case stop <- true:
+		default:
+		}
+	})
+}
+
 func ping(rt api.Runtime) bool {
 	c := &http.Client{Timeout: 800 * time.Millisecond}
 	resp, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/healthz", rt.Port))
@@ -464,10 +509,15 @@ func runShutdown() error {
 }
 
 func ensureDaemon() (api.Runtime, error) {
+	args := []string{"daemon", "--detach"}
 	if rt, err := readRuntime(); err == nil && ping(rt) {
-		return rt, nil
+		if !staleSession(rt) {
+			return rt, nil
+		}
+		// 内核的登录会话已结束（注销 / 重新登录过）：它起的程序都解析不了域名，换一个新的
+		args = append(args, "--replace")
 	}
-	cmd := exec.Command(exePath(), "daemon", "--detach")
+	cmd := exec.Command(exePath(), args...)
 	cmd.Stdout, cmd.Stderr = io.Discard, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return api.Runtime{}, err

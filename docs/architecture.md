@@ -31,6 +31,7 @@ LemonPaperplane（中英文界面都叫这个名字，命令行 `paperplane`）�
 
 - **daemon** 是唯一的状态持有者。界面关掉，daemon 和正在跑的工程继续运行（菜单栏图标可管理）；从菜单「退出并停止全部」才会停。
 - 界面启动时读运行时文件（端口 + token），连不上就拉起 daemon（`paperplane daemon --detach`）。
+- macOS 上 daemon 跟着登录会话走：注销或重新登录后旧会话里的 daemon 连不上系统服务（域名解析全失败），它会自己退出，界面 / 命令行连上时发现也会换新的（见 api.md 第 1 节）。
 - 用户工程进程由 daemon 托管：独立进程组（Windows 用 Job Object），停止时整组发 SIGTERM，超时再 SIGKILL，保证 `npm → sh → node` 这类进程树不残留。
 
 ## 3. 目录布局

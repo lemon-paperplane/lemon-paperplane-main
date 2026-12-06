@@ -13,6 +13,7 @@ import (
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/gateway"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/remote"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/schema"
+	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/session"
 	"github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-core/internal/update"
 	sdk "github.com/lemon-paperplane/lemon-paperplane-main/lemon-paperplane-main-plugin-sdk"
 )
@@ -48,6 +49,7 @@ type Extras struct {
 	Gateway  *gateway.Manager // 连接远程服务器的网关
 	Fetch    *fetch.Manager   // 完成后取回（这台电脑这一侧）
 	Update   *update.Manager  // 自动升级
+	Session  *session.Monitor // 内核所在的登录会话（macOS 注销 / 重新登录后失效）
 }
 
 // New 创建注册表并注册全部内置操作。

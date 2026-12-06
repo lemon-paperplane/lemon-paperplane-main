@@ -9,6 +9,8 @@
   "action.stop": "停止",
   "action.stop.failed": "停止失败",
   "action.sync.failed": "同步失败",
+  "app.daemonRenewed": "后台服务已重启",
+  "app.daemonRenewed.detail": "原来的后台服务是上次登录时启动的，注销后已无法解析域名；它正在运行的工程已停止，需要重新运行。",
   "app.name": "LemonPaperplane",
   "app.noPlugins": "后台服务没有加载任何插件，工程无法识别",
   "card.changes": "{0} 处改动",

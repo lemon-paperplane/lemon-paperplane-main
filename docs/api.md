@@ -12,6 +12,7 @@
 
 - 只监听 `127.0.0.1`。所有请求带 `Authorization: Bearer <token>`；Host 头必须是 `127.0.0.1:<port>` 或 `localhost:<port>`；带 `Origin` 头的请求一律拒绝（浏览器跨站防护），插件 webview 例外（见第 6 节）。
 - 界面启动流程：读 runtime.json → `POST /api/v1/call/system.info` → 失败则执行 `paperplane daemon --detach` 后重试（最多 5 秒）。macOS 包内路径 `Contents/MacOS/paperplane`，内置插件在 `Contents/Resources/plugins/`。
+- macOS：`system.info.loginSession.alive == false` 表示内核所在的登录会话已结束（用户注销或重新登录过，脱离出来的内核不会跟着退出）。这时内核和它起的程序都连不上系统服务，域名解析立即报 no such host（dig 直连 DNS 仍正常）。界面和命令行碰到时执行 `paperplane daemon --detach --replace` 换新内核；内核自己每 30 秒用 `launchctl managername` 查一次，连续两次失败就退出（`paperplane serve` 只记日志）。
 
 ## 2. 调用
 

@@ -9,6 +9,8 @@
   "action.stop": "Stop",
   "action.stop.failed": "Failed to stop",
   "action.sync.failed": "Sync failed",
+  "app.daemonRenewed": "Background service restarted",
+  "app.daemonRenewed.detail": "The previous background service was started in an earlier login session and could no longer resolve host names. Its running projects were stopped; run them again.",
   "app.name": "LemonPaperplane",
   "app.noPlugins": "The background service has no plugins loaded; projects cannot be recognized",
   "card.changes": "{0} changes",

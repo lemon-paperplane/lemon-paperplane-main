@@ -25,6 +25,24 @@ public final class DaemonManager: @unchecked Sendable {
     public let appBundleURL: URL?
     public var launchTimeout: TimeInterval = 5
 
+    private let lock = NSLock()
+    private var renewedStaleSession = false
+
+    private func markRenewedStaleSession() {
+        lock.lock()
+        renewedStaleSession = true
+        lock.unlock()
+    }
+
+    /// 上一次 connect 是否把登录会话已结束的内核换成了新的（读一次后清掉）。换掉时它正在运行的工程都停了，界面要告诉用户。
+    public func takeRenewedStaleSession() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        let v = renewedStaleSession
+        renewedStaleSession = false
+        return v
+    }
+
     public init(dataDir: URL = DaemonManager.defaultDataDir, appBundleURL: URL? = nil) {
         self.dataDir = dataDir
         self.appBundleURL = appBundleURL
@@ -120,16 +138,21 @@ public final class DaemonManager: @unchecked Sendable {
     }
 
     /// 连接（必要时拉起 daemon；运行中的 daemon 不属于本 App 或不完整时换成自己的）。
+    /// 运行中的 daemon 报告它的登录会话已结束（注销或重新登录过；脱离出来的 daemon 不会跟着退出）时也换掉：
+    /// 它起的程序都解析不了域名，部署脚本报 no such host。
     public func connect(locale: String? = nil) async throws -> (APIClient, SystemInfo) {
-        var replace = false
+        var replace = false, stale = false
         if let (client, info) = await probe() {
-            if await shouldReplace(info, client: client) {
+            if info.loginSession?.alive == false {
+                replace = true
+                stale = true
+            } else if await shouldReplace(info, client: client) {
                 replace = true
             } else {
                 return (client, info)
             }
         }
-        guard let bin = replace ? ownBinary : (ownBinary ?? locateBinary()) else {
+        guard let bin = replace ? (ownBinary ?? (stale ? locateBinary() : nil)) : (ownBinary ?? locateBinary()) else {
             throw Failure.binaryNotFound(candidateBinaries().map(\.path))
         }
         let before = readRuntime()?.pid
@@ -139,6 +162,7 @@ public final class DaemonManager: @unchecked Sendable {
             try await Task.sleep(nanoseconds: 150_000_000)
             if let ok = await probe(timeout: 1) {
                 if replace, ok.1.pid == before { continue }
+                if stale { markRenewedStaleSession() }
                 return ok
             }
         }

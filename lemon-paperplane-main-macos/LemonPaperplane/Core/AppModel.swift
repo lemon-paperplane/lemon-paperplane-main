@@ -68,6 +68,9 @@ final class AppModel: ObservableObject {
                 let (client, info) = try await daemon.connect(locale: L10n.shared.systemLocale)
                 localAPI = client
                 localInfo = info
+                if daemon.takeRenewedStaleSession() {
+                    toasts.show("warning", tr("app.daemonRenewed"), message: tr("app.daemonRenewed.detail"))
+                }
                 if info.plugins == 0 {
                     toasts.show("danger", tr("app.noPlugins"), message: info.executable)
                 }

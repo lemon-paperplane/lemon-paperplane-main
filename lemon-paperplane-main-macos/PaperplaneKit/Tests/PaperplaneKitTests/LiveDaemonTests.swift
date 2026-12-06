@@ -10,6 +10,23 @@ final class LiveDaemonTests: XCTestCase {
         return DaemonManager(dataDir: URL(fileURLWithPath: dir))
     }
 
+    /// 登录会话已结束的 daemon 要被换掉。准备：在已结束的会话里（比如注销前启动、至今没退的 daemon 开的终端里）
+    /// 用 PAPERPLANE_DATA_DIR 指向独立目录启动 `paperplane daemon --detach`，再带上
+    /// PAPERPLANE_LIVE_STALE=1、PAPERPLANE_LIVE_DATA_DIR、PAPERPLANE_DATA_DIR（同一目录）、PAPERPLANE_BIN 运行。
+    func testReplacesDaemonWhoseLoginSessionEnded() async throws {
+        guard ProcessInfo.processInfo.environment["PAPERPLANE_LIVE_STALE"] == "1" else {
+            throw XCTSkip("未设置 PAPERPLANE_LIVE_STALE")
+        }
+        let m = try manager()
+        guard let (_, before) = await m.probe() else { return XCTFail("daemon 不可达") }
+        XCTAssertEqual(before.loginSession?.alive, false, "前提：daemon 要在已结束的登录会话里")
+        let (_, after) = try await m.connect()
+        XCTAssertNotEqual(after.pid, before.pid)
+        XCTAssertEqual(after.loginSession?.alive, true)
+        XCTAssertTrue(m.takeRenewedStaleSession())
+        XCTAssertFalse(m.takeRenewedStaleSession(), "读一次后清掉")
+    }
+
     func testCallsAndDecoding() async throws {
         let m = try manager()
         guard let (api, info) = await m.probe() else { return XCTFail("daemon 不可达") }

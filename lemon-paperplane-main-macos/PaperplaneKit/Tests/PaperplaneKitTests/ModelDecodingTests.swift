@@ -19,6 +19,19 @@ final class ModelDecodingTests: XCTestCase {
         // 纳秒精度、带时区
         let started = try XCTUnwrap(info.startedAt)
         XCTAssertEqual(started.timeIntervalSince1970, 1_794_965_952.123, accuracy: 0.01)
+        // 老内核没有 loginSession
+        XCTAssertNil(info.loginSession)
+    }
+
+    func testSystemInfoLoginSession() throws {
+        let dead = #"{"result":{"version":"0.1.9","pid":7,"loginSession":{"alive":false}}}"#
+        let a: SystemInfo = try APIClient.decodeEnvelope(Data(dead.utf8), status: 200)
+        XCTAssertEqual(a.loginSession?.alive, false)
+        XCTAssertNil(a.loginSession?.manager)
+        let live = #"{"result":{"version":"0.1.9","pid":7,"loginSession":{"manager":"Aqua","alive":true}}}"#
+        let b: SystemInfo = try APIClient.decodeEnvelope(Data(live.utf8), status: 200)
+        XCTAssertEqual(b.loginSession?.alive, true)
+        XCTAssertEqual(b.loginSession?.manager, "Aqua")
     }
 
     func testWorkspacesWithNullSliceAndZeroTime() throws {

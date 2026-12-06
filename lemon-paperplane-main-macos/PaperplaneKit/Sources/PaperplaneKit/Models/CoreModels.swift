@@ -625,6 +625,16 @@ public struct SystemInfo: Codable, Hashable {
     @DefInt public var apiVersion: Int
     /// 这个内核（数据目录）的固定编号：取回文件的本机设置按它区分服务器（老版本没有）
     @DefString public var instanceId: String
+    /// 内核所在的登录会话（只有 macOS 内核报告；老版本没有）。alive == false：用户注销或重新登录过，
+    /// 这个内核和它起的程序都连不上系统服务（域名解析立即失败），要换一个新内核。
+    public var loginSession: LoginSession?
+}
+
+/// 内核进程所在的登录会话（macOS 的 launchd 引导命名空间）
+public struct LoginSession: Codable, Hashable {
+    /// Aqua（图形界面）/ Background（SSH 等）/ System
+    public var manager: String?
+    public var alive: Bool?
 }
 
 // MARK: - 各操作的专用输出
