@@ -140,6 +140,8 @@ final class AppModel: ObservableObject {
         events.stop()
         if let s = servers.current {
             await openRemote(s, gen: gen)
+            // 手动重试 / 切换服务器也没连上：这里不会再自动重试，顶上不显示「正在重新连接」
+            if gen == generation { settleReconnecting() }
             return
         }
         guard let local = localAPI else { return }
@@ -153,8 +155,9 @@ final class AppModel: ObservableObject {
         await refreshAll()
     }
 
-    private func openRemote(_ s: SavedServer, gen: Int) async {
-        servers.phase = .connecting
+    /// quiet：自动重试时用，连的过程中页面保持「连不上」，不来回切成「正在连接」
+    private func openRemote(_ s: SavedServer, gen: Int, quiet: Bool = false) async {
+        if !quiet { servers.phase = .connecting }
         api = nil
         guard let local = localAPI else {
             servers.phase = .failed(ServerFailure(kind: .localDown))
@@ -302,16 +305,40 @@ final class AppModel: ObservableObject {
             } else if e.isRemoteFailure {
                 servers.phase = .failed(ServerFailure(e))
                 // 密钥被吊销：不再重试，等用户重新登录
-                if e.code == APIError.codeRemoteUnauthorized { events.stop() }
+                if e.code == APIError.codeRemoteUnauthorized {
+                    events.stop()
+                    settleReconnecting()
+                }
             }
         } catch {}
     }
 
+    /// 重新打开远程连接失败后再试的次数与间隔
+    private static let reopenRetries = 5
+    private static let reopenRetryInterval: UInt64 = 30_000_000_000
+
+    /// 重新打开到远程服务器的网关。连不上（网络没通、超时）时每 30 秒再试一次，共 5 次；
+    /// 还是不行，或者是重试也没用的失败（密钥失效、证书变了、被限流、版本不兼容），就停下，顶上不再显示「正在重新连接」。
     private func reopenRemote(_ s: SavedServer) async {
         generation += 1
         let gen = generation
         events.stop()
-        await openRemote(s, gen: gen)
+        for attempt in 0...Self.reopenRetries {
+            if attempt > 0 {
+                try? await Task.sleep(nanoseconds: Self.reopenRetryInterval)
+                // 这期间用户点了「重试」、换了服务器或删了这台：不再管
+                guard gen == generation, servers.current?.id == s.id else { return }
+            }
+            await openRemote(servers.current ?? s, gen: gen, quiet: attempt > 0)
+            guard gen == generation else { return }
+            guard case .failed(let f) = servers.phase, f.kind == .unreachable || f.kind == .other else { break }
+        }
+        settleReconnecting()
+    }
+
+    /// 事件流已停、不会再自动重连时调用：「正在重新连接」只在真的还在重试时显示
+    private func settleReconnecting() {
+        if connection == .reconnecting { connection = .connected }
     }
 
     /// 重新拉取全部状态（启动、重连后的 hello）
