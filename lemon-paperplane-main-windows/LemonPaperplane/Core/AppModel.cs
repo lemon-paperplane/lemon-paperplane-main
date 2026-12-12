@@ -492,11 +492,27 @@ public sealed class AppModel : PPObservable
             _gateways.Remove(s.Id);
             var oldBase = api.BaseUrl;
             await OpenRemote(s, gen);
+            // 连不上（网络没通、超时）：每 30 秒再试一次，共 5 次；密钥失效、证书变了、被限流、版本不兼容不重试
+            for (var attempt = 0; attempt < ReopenRetries && gen == _connectGen && ReopenRetryable(Connection); attempt++)
+            {
+                await Task.Delay(ReopenRetryInterval);
+                // 这期间用户点了「重试」、换了服务器，或开始升级：不再管
+                if (gen != _connectGen || _server is not { } cur || cur.Id != s.Id) return;
+                if (UpdateStore.Shared.Applying || UpdateStore.Shared.Upgrading != null) return;
+                await OpenRemote(cur, gen);
+            }
             // 网关换了端口：已经打开的页面（控制台流、终端）还连着旧端口，重装主窗口内容（数据还在 store 里）
             if (gen == _connectGen && _api != null && _api.BaseUrl != oldBase && MainWindow.Current is { } w) MainView.Install(w);
         }
         finally { _recovering = false; }
     }
+
+    /// <summary>重新打开远程连接失败后再试的次数与间隔（和 Mac 一致）。</summary>
+    private const int ReopenRetries = 5;
+    private static readonly TimeSpan ReopenRetryInterval = TimeSpan.FromSeconds(30);
+
+    private static bool ReopenRetryable(ConnectionState c) =>
+        c.IsFailed && c.Remote && c.Code is null or RemoteErrorCode.Unreachable or "http_502" or ApiException.CodeNetwork;
 
     /// <summary>重新拉取全部状态（启动、重连后的 hello）。</summary>
     public async Task RefreshAll()
